@@ -1,0 +1,189 @@
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bugcrop"
+dynamic = ["version"]
+description = "Detect insects and other small invertebrates in images and crop each one, optionally replacing the background."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Jonatas Cortes" }]
+keywords = [
+    "insects",
+    "entomology",
+    "invertebrates",
+    "object-detection",
+    "instance-segmentation",
+    "image-cropping",
+    "background-removal",
+    "biodiversity",
+    "natural-history-collections",
+    "onnx",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=1.26",
+    "pillow>=10.1",
+    "onnxruntime>=1.20",
+]
+
+[project.optional-dependencies]
+heic = ["pillow-heif>=0.16"]
+
+[project.urls]
+Homepage = "https://github.com/JonatasCortes/bugcrop"
+Documentation = "https://jonatascortes.github.io/bugcrop"
+Repository = "https://github.com/JonatasCortes/bugcrop"
+Issues = "https://github.com/JonatasCortes/bugcrop/issues"
+Changelog = "https://github.com/JonatasCortes/bugcrop/blob/main/CHANGELOG.md"
+
+# --------------------------------------------------------------------------- #
+# Development dependencies (never part of the published metadata)
+# --------------------------------------------------------------------------- #
+
+[dependency-groups]
+test = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.120",
+]
+lint = [
+    "ruff>=0.9",
+    "mypy>=1.14",
+]
+dev = [
+    { include-group = "test" },
+    { include-group = "lint" },
+    "nox>=2025.5",
+    "pre-commit>=4.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+# --------------------------------------------------------------------------- #
+# Build
+# --------------------------------------------------------------------------- #
+
+[tool.hatch.version]
+source = "vcs"
+raw-options = { local_scheme = "no-local-version" }
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/bugcrop/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugcrop"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/docs",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/CITATION.cff",
+    "/noxfile.py",
+]
+
+# --------------------------------------------------------------------------- #
+# Ruff
+# --------------------------------------------------------------------------- #
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["src/bugcrop/_version.py"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "N",        # pep8-naming
+    "D",        # pydocstyle (public objects only; `_private` modules are exempt)
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "S",        # bandit
+    "C4",       # comprehensions
+    "PIE",
+    "PT",       # pytest style
+    "RET",
+    "SIM",
+    "TID",      # tidy imports
+    "TC",       # type-checking imports
+    "PTH",      # pathlib everywhere (portability)
+    "PERF",
+    "RUF",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "S101", "S603"]
+"noxfile.py" = ["D"]
+
+# --------------------------------------------------------------------------- #
+# Mypy
+# --------------------------------------------------------------------------- #
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+files = ["src", "tests", "noxfile.py"]
+
+# --------------------------------------------------------------------------- #
+# Pytest / coverage
+# --------------------------------------------------------------------------- #
+
+[tool.pytest.ini_options]
+minversion = "8.3"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow and not gpu"]
+xfail_strict = true
+filterwarnings = ["error"]
+markers = [
+    "slow: end-to-end tests that download real models (run nightly and before releases)",
+    "gpu: tests that need a hardware accelerator (run manually)",
+]
+
+[tool.coverage.run]
+source = ["bugcrop"]
+branch = true
+omit = ["*/bugcrop/_version.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+]
