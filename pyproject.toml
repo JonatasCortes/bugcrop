@@ -10,7 +10,7 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-authors = [{ name = "Jonatas Cortes" }]
+authors = [{ name = "Jonatas Cortes", email = "joncortes.on@gmail.com" }]
 keywords = [
     "insects",
     "entomology",
