@@ -69,9 +69,14 @@ lint = [
     "ruff>=0.9",
     "mypy>=1.14",
 ]
+docs = [
+    "zensical>=0.1.6",
+    "mkdocstrings-python>=2.0",
+]
 dev = [
     { include-group = "test" },
     { include-group = "lint" },
+    { include-group = "docs" },
     "nox>=2025.5",
     "pre-commit>=4.0",
 ]

@@ -53,6 +53,16 @@ def typecheck(session: nox.Session) -> None:
 
 
 @nox.session(python=PYTHONS[0])
+def docs(session: nox.Session) -> None:
+    """Build the documentation site in strict mode (``-- serve`` for live preview)."""
+    _sync(session, "docs")
+    if session.posargs == ["serve"]:
+        session.run("zensical", "serve")
+    else:
+        session.run("zensical", "build", "--clean", "--strict")
+
+
+@nox.session(python=PYTHONS[0])
 def build(session: nox.Session) -> None:
     """Build sdist and wheel, then verify the wheel contains only the library."""
     dist = ROOT / "dist"
