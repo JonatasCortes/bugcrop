@@ -1,0 +1,40 @@
+name: Wrong detection
+description: An organism was missed, or something that is not an organism was cropped.
+labels: ["detection"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of error
+      options:
+        - Organism not detected
+        - Object wrongly detected as an organism
+        - Mask or crop is inaccurate (legs, antennae, wings cut off, neighbours included…)
+    validations:
+      required: true
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Image source
+      options:
+        - Pinned specimen / collection
+        - Drawer or bulk sample
+        - Field photo
+        - Trap (sticky, light…)
+        - Stereo microscope / lab
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: images
+    attributes:
+      label: Sample images
+      description: Attach the images (drag and drop). Only share images you are allowed to publish.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings used
+      description: Quality level, threshold and any other parameters.
+      render: python

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://jonatascortes.github.io/bugcrop/
+    about: Installation, usage and API reference.
+  - name: Security vulnerability
+    url: https://github.com/JonatasCortes/bugcrop/security/advisories/new
+    about: Please report security problems privately.

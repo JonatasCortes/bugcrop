@@ -1,0 +1,33 @@
+name: Bug report
+description: Something does not work as documented.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal example
+      description: The smallest code or command that reproduces the problem. Attach a sample image if the problem depends on it.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: traceback
+    attributes:
+      label: Error output
+      description: Full traceback or error message, if any.
+      render: text
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Output of `bugcrop doctor`. If that command is not available, give your OS, Python version, `bugcrop` version and GPU.
+      render: text
+    validations:
+      required: true

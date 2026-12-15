@@ -1,0 +1,21 @@
+name: Benchmark report
+description: Share speed and memory results from your hardware.
+labels: ["benchmark"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Results from hardware we do not own (especially Windows machines and GPUs) help us choose the best defaults.
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: Paste the full output of `bugcrop doctor --benchmark`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything unusual (laptop on battery, other heavy programs running, driver versions…).
