@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bugcrop-train"
+version = "0.0.0"
+description = "Internal data, training and evaluation pipeline for bugcrop. Never published."
+requires-python = ">=3.11"
+license = "Apache-2.0"
+classifiers = ["Private :: Do Not Upload"]
+dependencies = [
+    "numpy>=1.26",
+    "pillow>=11.0",
+    "torch>=2.4",
+    "rfdetr[train,onnx]>=1.13.2",
+    "transformers>=5.27",
+    "huggingface_hub>=1.0",
+    "onnxruntime>=1.20",
+    "kaggle>=2.0",
+]
+
+[project.scripts]
+bugcrop-train = "bugcrop_train.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugcrop_train"]

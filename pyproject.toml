@@ -84,6 +84,9 @@ dev = [
 [tool.uv]
 default-groups = ["dev"]
 
+[tool.uv.workspace]
+members = ["training"]
+
 # --------------------------------------------------------------------------- #
 # Build
 # --------------------------------------------------------------------------- #
@@ -117,7 +120,7 @@ include = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "training/src", "training/tests"]
 extend-exclude = ["src/bugcrop/_version.py"]
 
 [tool.ruff.lint]
@@ -151,6 +154,9 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
 "noxfile.py" = ["D"]
+# Internal, never-published training pipeline: docstrings optional, subprocess allowed.
+"training/**" = ["D1", "S603", "S607"]
+"training/tests/**" = ["D", "S101"]
 
 # --------------------------------------------------------------------------- #
 # Mypy
