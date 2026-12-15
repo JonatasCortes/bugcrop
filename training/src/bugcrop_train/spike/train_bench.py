@@ -34,9 +34,12 @@ CLASSES = {
 }
 
 # Per-device batch sizes that should fit in memory (T4: 16 GB; M4: 16 GB unified).
+# Measured on an M4 with 16 GB: nano at batch 8 swaps to a crawl and small at 6 runs out of
+# memory, while nano at batch 2 peaks at 4.9 GB. The CUDA values stay conservative because an
+# out-of-memory error wastes a Kaggle session.
 BATCH = {
-    "cuda": {"nano": 16, "small": 12, "medium": 8, "large": 6, "xlarge": 4, "2xlarge": 2},
-    "mps": {"nano": 8, "small": 6, "medium": 4, "large": 2, "xlarge": 1, "2xlarge": 1},
+    "cuda": {"nano": 8, "small": 8, "medium": 4, "large": 4, "xlarge": 2, "2xlarge": 1},
+    "mps": {"nano": 2, "small": 2, "medium": 1, "large": 1, "xlarge": 1, "2xlarge": 1},
     "cpu": {"nano": 4, "small": 4, "medium": 2, "large": 2, "xlarge": 1, "2xlarge": 1},
 }
 
@@ -44,7 +47,7 @@ BATCH = {
 # difference lasts about TARGET_SECONDS. Being off by 3x is harmless.
 GUESS = {
     "cuda": {"nano": 40, "small": 30, "medium": 20, "large": 12, "xlarge": 7, "2xlarge": 4},
-    "mps": {"nano": 6, "small": 4, "medium": 2.5, "large": 1.5, "xlarge": 0.7, "2xlarge": 0.3},
+    "mps": {"nano": 1.6, "small": 1.1, "medium": 0.7, "large": 0.5, "xlarge": 0.3, "2xlarge": 0.1},
     "cpu": {
         "nano": 1.2,
         "small": 0.8,
