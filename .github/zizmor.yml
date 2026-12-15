@@ -1,0 +1,4 @@
+rules:
+  # `uses: ./.github/workflows/...` is the documented form for local reusable workflows.
+  self-repository:
+    disable: true

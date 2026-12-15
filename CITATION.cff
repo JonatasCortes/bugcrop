@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: "bugcrop: detection and cropping of insects and other small invertebrates in images"
+type: software
+authors:
+  - family-names: Cortes
+    given-names: Jonatas
+    email: joncortes.on@gmail.com
+repository-code: "https://github.com/JonatasCortes/bugcrop"
+url: "https://jonatascortes.github.io/bugcrop/"
+license: Apache-2.0
+keywords:
+  - insects
+  - entomology
+  - invertebrates
+  - instance segmentation
+  - object detection
+  - image cropping
+  - natural history collections
+  - biodiversity
