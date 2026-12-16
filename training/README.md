@@ -57,3 +57,36 @@ torchrun --standalone --nproc_per_node=2 -m bugcrop_train spike train --sizes al
 
 The launcher installs `bugcrop-train` from the branch named in `training/kaggle/spike/spike.py`
 (`REF`), so push your changes to GitHub before pushing the launcher.
+
+The launcher runs one stage per push, chosen with `--stage` (default `benchmarks`):
+`benchmarks`, `pilot-smoke` or `pilot`. All stages share one notebook, so the `HF_TOKEN`
+secret is attached once.
+
+## Pilot: how small a model is good enough (phase F1)
+
+Before paying for full training, the pilot measures whether RF-DETR-Seg Nano, with the
+inference tricks the library will use, is good enough on every scenario of SPEC §2.3:
+pinned specimens, drawers, field photos, traps, lab photos, other groups (crustaceans,
+myriapods, snails, worms, larvae) and negatives (herbarium sheets, plants, fungi).
+
+| Step | Where | What |
+|---|---|---|
+| `pilot collect ROOT` | Kaggle | Samples public images (GBIF, Wikimedia Commons, a Kaggle dataset of sticky traps) and splits them into reference and training images |
+| `pilot label ROOT --shard i/n` | Kaggle (one per GPU) | SAM 3 labels every image; on the reference images it also runs at 312 and 504 px (the resolution probe) |
+| `pilot merge ROOT` | Kaggle | Joins the shards and summarizes the teacher's speed |
+| `pilot train ROOT` | Kaggle (`torchrun`) | Fine-tunes Nano on the training images and exports it to ONNX |
+| `pilot package ROOT OUT` | Kaggle | Copies what the next steps need (reference images in one tar) |
+| `pilot review OUT` | your machine | Opens the review in the browser: click wrong masks, accept or exclude images (~20–30 min) |
+| `pilot eval OUT` | your machine | Scores Nano (plain, tiled, tiled + refined) and SAM 3 at low resolution against the reviewed reference; writes `report.md` and worst-case examples |
+
+On Kaggle the first four steps and the packaging run with one push:
+
+```bash
+uv run bugcrop-train kaggle push training/kaggle/spike --user <kaggle-user> --stage pilot-smoke  # ~15 min, catches errors
+uv run bugcrop-train kaggle push training/kaggle/spike --user <kaggle-user> --stage pilot
+uv run bugcrop-train kaggle output training/kaggle/spike --user <kaggle-user> --dest runs/pilot
+uv run bugcrop-train pilot review runs/pilot/pilot
+uv run bugcrop-train pilot eval runs/pilot/pilot
+```
+
+Every image keeps its source URL, license and credit in `images.jsonl`.

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -18,10 +20,24 @@ DEFAULT_ACCELERATOR = "NvidiaTeslaT4"  # GPU T4 x2
 
 
 def _kaggle() -> str:
+    """Find the kaggle CLI: next to this Python (it is a dependency), else on PATH."""
+    name = "kaggle.exe" if os.name == "nt" else "kaggle"
+    beside = Path(sys.executable).parent / name
+    if beside.exists():
+        return str(beside)
     exe = shutil.which("kaggle")
     if exe is None:
         raise SystemExit("The kaggle CLI is not installed. Install it with: uv tool install kaggle")
     return exe
+
+
+def set_stage(script: Path, stage: str) -> None:
+    """Set the launcher's ``STAGE = "..."`` line, so one notebook can run several stages."""
+    text = script.read_text(encoding="utf-8")
+    new, count = re.subn(r'^STAGE = ".*"$', f'STAGE = "{stage}"', text, count=1, flags=re.M)
+    if count != 1:
+        raise SystemExit(f"{script.name} has no STAGE line to set")
+    script.write_text(new, encoding="utf-8")
 
 
 def username(explicit: str | None) -> str:
@@ -36,8 +52,13 @@ def kernel_id(folder: Path, user: str) -> str:
     return str(meta["id"]).replace(PLACEHOLDER, user)
 
 
-def push(folder: Path, user: str, accelerator: str = DEFAULT_ACCELERATOR) -> str:
-    """Copy the launcher to a temp folder with the user filled in, push it and return its id."""
+def push(
+    folder: Path, user: str, accelerator: str = DEFAULT_ACCELERATOR, stage: str | None = None
+) -> str:
+    """Push a launcher and return its kernel id.
+
+    The folder is copied to a temp folder first, with the user (and stage) filled in.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         staged = Path(tmp) / folder.name
         shutil.copytree(folder, staged)
@@ -45,6 +66,8 @@ def push(folder: Path, user: str, accelerator: str = DEFAULT_ACCELERATOR) -> str
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         meta["id"] = str(meta["id"]).replace(PLACEHOLDER, user)
         meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        if stage is not None:
+            set_stage(staged / str(meta["code_file"]), stage)
         subprocess.run(
             [_kaggle(), "kernels", "push", "-p", str(staged), "--accelerator", accelerator],
             check=True,

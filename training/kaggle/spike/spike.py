@@ -1,34 +1,99 @@
-"""Kaggle launcher for the viability benchmarks (phase F1).
+"""Kaggle launcher for the viability phase (F1).
 
-Thin by design: it installs ``bugcrop-train`` from GitHub and calls its CLI. Results are
-written to /kaggle/working/spike and can be downloaded with
-``kaggle kernels output <user>/bugcrop-spike -p <dir>``.
+Thin by design: it installs ``bugcrop-train`` from GitHub and calls its CLI. One notebook
+runs every stage, so the ``HF_TOKEN`` secret only has to be attached once (Kaggle editor:
+Add-ons -> Secrets -> ``HF_TOKEN``, a Hugging Face token with access to
+``facebook/sam3``). The stage is chosen when pushing:
 
-The SAM 3 benchmark needs a Hugging Face token with access to ``facebook/sam3``. Attach it
-once in the Kaggle editor: Add-ons -> Secrets -> ``HF_TOKEN``.
+    bugcrop-train kaggle push training/kaggle/spike --stage pilot
+
+* ``benchmarks``: training throughput per size, SAM 3 throughput, CPU inference latency.
+* ``pilot-smoke``: the whole pilot on a handful of images, to catch errors cheaply.
+* ``pilot``: public images labeled by SAM 3, Nano fine-tuned on them, outputs packaged
+  for the review and the evaluation on the maintainer's machine.
+
+Outputs go to /kaggle/working and are fetched with ``bugcrop-train kaggle output``.
 """
 
 import os
 import subprocess
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO = "https://github.com/JonatasCortes/bugcrop"
 REF = "spike/viability"
+STAGE = "benchmarks"
 OUT = "/kaggle/working/spike"
+PILOT = "/kaggle/tmp/pilot"  # scratch: thousands of files, not kept
+PILOT_OUT = "/kaggle/working/pilot"
 
 
-def sh(*cmd: str) -> int:
+def sh(*cmd: str, env: dict[str, str] | None = None) -> int:
     print("\n$", " ".join(cmd), flush=True)
-    return subprocess.run(cmd, check=False).returncode
+    return subprocess.run(cmd, check=False, env=env).returncode
 
 
-def python(*args: str) -> int:
-    return sh(sys.executable, *args)
+def cli(*args: str) -> int:
+    return sh(sys.executable, "-m", "bugcrop_train", *args)
 
 
-print("Python", sys.version, flush=True)
+def torchrun(*args: str) -> int:
+    return sh("torchrun", "--standalone", "--nproc_per_node=2", "-m", "bugcrop_train", *args)
+
+
+def benchmarks() -> None:
+    # 1. Training throughput on both T4s (DDP), then single-GPU references for scaling.
+    torchrun("spike", "train", "--sizes", "all", "--out", OUT)
+    cli("spike", "train", "--sizes", "nano,large", "--out", OUT)
+    # 2. Auto-labeling throughput.
+    if os.environ.get("HF_TOKEN"):
+        cli("spike", "sam3", "--out", OUT)
+    # 3. ONNX Runtime inference on a modest x86 CPU (4 vCPUs).
+    cli("spike", "infer", "--sizes", "all", "--providers", "cpu", "--out", OUT)
+    cli("spike", "report", OUT, "--write", f"{OUT}/report.md")
+
+
+def label_on_both_gpus(minutes: str) -> int:
+    """One SAM 3 process per GPU, each on half of the images."""
+    processes: list[subprocess.Popen[bytes]] = []
+    for gpu in ("0", "1"):
+        env = {**os.environ, "CUDA_VISIBLE_DEVICES": gpu}
+        cmd = [sys.executable, "-m", "bugcrop_train", "pilot", "label", PILOT]
+        cmd += ["--shard", f"{gpu}/2", "--minutes", minutes]
+        print("\n$", " ".join(cmd), f"(GPU {gpu})", flush=True)
+        processes.append(subprocess.Popen(cmd, env=env))
+    return max(p.wait() for p in processes)
+
+
+def pilot(scale: str, label_minutes: str, epochs: str) -> None:
+    if not os.environ.get("HF_TOKEN"):
+        sys.exit("the pilot needs the HF_TOKEN secret (SAM 3 is the teacher)")
+    steps: list[Callable[[], int]] = [
+        lambda: cli("pilot", "collect", PILOT, "--scale", scale),
+        lambda: label_on_both_gpus(label_minutes),
+        lambda: cli("pilot", "merge", PILOT),
+        lambda: torchrun("pilot", "train", PILOT, "--epochs", epochs),
+    ]
+    for step in steps:
+        if step():
+            print("step failed; packaging what exists", flush=True)
+            break
+    cli("pilot", "package", PILOT, PILOT_OUT)
+
+
+print("Python", sys.version, "| stage", STAGE, flush=True)
 sh("nvidia-smi")
-if python("-m", "pip", "install", "-q", f"bugcrop-train @ git+{REPO}@{REF}#subdirectory=training"):
+if sh(
+    sys.executable,
+    "-m",
+    "pip",
+    "install",
+    "-q",
+    f"bugcrop-train @ git+{REPO}@{REF}#subdirectory=training",
+):
     sys.exit("installation failed")
 
 try:
@@ -36,32 +101,14 @@ try:
     from kaggle_secrets import UserSecretsClient  # pyright: ignore[reportMissingModuleSource]
 
     os.environ["HF_TOKEN"] = UserSecretsClient().get_secret("HF_TOKEN")
-except Exception as error:  # the secret is optional
-    print(f"HF_TOKEN not available ({error}); the SAM 3 benchmark will be skipped", flush=True)
+except Exception as error:  # the secret is optional for the benchmarks
+    print(f"HF_TOKEN not available ({error})", flush=True)
 
-# 1. Training throughput on both T4s (DDP), then single-GPU references for scaling.
-sh(
-    "torchrun",
-    "--standalone",
-    "--nproc_per_node=2",
-    "-m",
-    "bugcrop_train",
-    "spike",
-    "train",
-    "--sizes",
-    "all",
-    "--out",
-    OUT,
-)
-python("-m", "bugcrop_train", "spike", "train", "--sizes", "nano,large", "--out", OUT)
-
-# 2. Auto-labeling throughput.
-if os.environ.get("HF_TOKEN"):
-    python("-m", "bugcrop_train", "spike", "sam3", "--out", OUT)
-
-# 3. ONNX Runtime inference on a modest x86 CPU (4 vCPUs).
-python(
-    "-m", "bugcrop_train", "spike", "infer", "--sizes", "all", "--providers", "cpu", "--out", OUT
-)
-
-python("-m", "bugcrop_train", "spike", "report", OUT, "--write", f"{OUT}/report.md")
+if STAGE == "benchmarks":
+    benchmarks()
+elif STAGE == "pilot-smoke":
+    pilot(scale="0.05", label_minutes="15", epochs="1")
+elif STAGE == "pilot":
+    pilot(scale="1.0", label_minutes="240", epochs="20")
+else:
+    sys.exit(f"unknown stage {STAGE!r}")
