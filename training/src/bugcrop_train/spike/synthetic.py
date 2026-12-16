@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final, TypedDict
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -21,7 +21,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 IMAGE_SIZE = 1024
-CATEGORY = {"id": 1, "name": "organism", "supercategory": "none"}
+CATEGORY_ID: Final = 1
+CATEGORY: Final = {"id": CATEGORY_ID, "name": "organism", "supercategory": "none"}
+
+
+class PoolItem(TypedDict):
+    """One unique image of the pool and the polygons drawn on it."""
+
+    file_name: str
+    polygons: list[list[float]]
 
 
 def _polygon(rng: np.random.Generator, size: int) -> list[float]:
@@ -29,17 +37,18 @@ def _polygon(rng: np.random.Generator, size: int) -> list[float]:
     cx, cy = rng.uniform(0.15, 0.85, 2) * size
     radius = rng.uniform(0.04, 0.18) * size
     n = int(rng.integers(8, 20))
-    angles = np.sort(rng.uniform(0, 2 * math.pi, n))
+    angles = rng.uniform(0, 2 * math.pi, n)
+    angles.sort()
     radii = radius * rng.uniform(0.4, 1.0, n)
-    xs = np.clip(cx + radii * np.cos(angles), 0, size - 1)
-    ys = np.clip(cy + radii * np.sin(angles), 0, size - 1)
+    xs = (cx + radii * np.cos(angles)).clip(0, size - 1)
+    ys = (cy + radii * np.sin(angles)).clip(0, size - 1)
     return [float(v) for xy in zip(xs, ys, strict=True) for v in xy]
 
 
 def _image(rng: np.random.Generator, polygons: list[list[float]]) -> Image.Image:
-    base = rng.integers(0, 255, 3)
-    noise = rng.normal(0, 25, (IMAGE_SIZE // 8, IMAGE_SIZE // 8, 3))
-    background = np.clip(base + noise, 0, 255).astype(np.uint8)
+    # A random base color plus noise, both bounded so every value stays within 0..255.
+    noise = rng.uniform(-25, 25, (IMAGE_SIZE // 8, IMAGE_SIZE // 8, 3))
+    background = (noise + rng.uniform(25, 230, 3)).astype(np.uint8)
     image = Image.fromarray(background).resize((IMAGE_SIZE, IMAGE_SIZE), Image.Resampling.BILINEAR)
     draw = ImageDraw.Draw(image)
     for poly in polygons:
@@ -56,7 +65,7 @@ def _annotation(ann_id: int, image_id: int, poly: list[float]) -> dict[str, Any]
     return {
         "id": ann_id,
         "image_id": image_id,
-        "category_id": CATEGORY["id"],
+        "category_id": CATEGORY_ID,
         "segmentation": [poly],
         "bbox": [x0, y0, x1 - x0, y1 - y0],
         "area": area,
@@ -64,11 +73,11 @@ def _annotation(ann_id: int, image_id: int, poly: list[float]) -> dict[str, Any]
     }
 
 
-def write_pool(directory: Path, count: int, seed: int = 0) -> list[dict[str, Any]]:
+def write_pool(directory: Path, count: int, seed: int = 0) -> list[PoolItem]:
     """Write ``count`` unique images into ``directory``; return their polygon metadata."""
     rng = np.random.default_rng(seed)
     directory.mkdir(parents=True, exist_ok=True)
-    pool = []
+    pool: list[PoolItem] = []
     for i in range(count):
         polygons = [_polygon(rng, IMAGE_SIZE) for _ in range(int(rng.integers(1, 7)))]
         name = f"img_{i:04d}.jpg"
@@ -77,9 +86,10 @@ def write_pool(directory: Path, count: int, seed: int = 0) -> list[dict[str, Any
     return pool
 
 
-def write_split(directory: Path, pool: list[dict[str, Any]], length: int) -> None:
+def write_split(directory: Path, pool: list[PoolItem], length: int) -> None:
     """Write ``_annotations.coco.json`` listing ``length`` images drawn cyclically from the pool."""
-    images, annotations = [], []
+    images: list[dict[str, Any]] = []
+    annotations: list[dict[str, Any]] = []
     for image_id in range(length):
         item = pool[image_id % len(pool)]
         images.append(
@@ -106,7 +116,7 @@ def make_dataset(root: Path, train_length: int, valid_length: int = 8, pool_size
         directory = root / split
         meta = directory / "_pool.json"
         if meta.exists():
-            pool = json.loads(meta.read_text(encoding="utf-8"))
+            pool: list[PoolItem] = json.loads(meta.read_text(encoding="utf-8"))
         else:
             seed = 0 if split == "train" else 1
             pool = write_pool(directory, pool_size if split == "train" else valid_length, seed)

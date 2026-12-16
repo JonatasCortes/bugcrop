@@ -82,7 +82,7 @@ def bench(size: str, provider: str, out_dir: Path, runs: int = 30, warmup: int =
     feed = {meta.name: np.random.default_rng(0).standard_normal(shape, dtype=np.float32)}
     for _ in range(warmup):
         session.run(None, feed)
-    times = []
+    times: list[float] = []
     for _ in range(runs):
         t = time.perf_counter()
         session.run(None, feed)

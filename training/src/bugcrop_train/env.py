@@ -78,7 +78,7 @@ def hardware() -> dict[str, Any]:
         info["gpus"] = [
             {
                 "name": torch.cuda.get_device_name(i),
-                "memory_gb": round(torch.cuda.get_device_properties(i).total_memory / 2**30, 1),
+                "memory_gb": round(torch.cuda.mem_get_info(i)[1] / 2**30, 1),
             }
             for i in range(torch.cuda.device_count())
         ]

@@ -72,23 +72,36 @@ def _dtype(device: str) -> Any:
     return torch.float16 if device == "cuda" else torch.float32
 
 
+def _load(device: str, dtype: Any) -> tuple[Any, Any]:
+    """Return ``(processor, model)`` on ``device``.
+
+    ``transformers`` types these only partially (untyped ``**kwargs``, decorated ``to``),
+    so they are handled as ``Any`` from here on instead of leaking unknown types.
+    """
+    import transformers
+
+    processor_class: Any = transformers.Sam3Processor
+    model_class: Any = transformers.Sam3Model
+    processor = processor_class.from_pretrained(CHECKPOINT)
+    model = model_class.from_pretrained(CHECKPOINT, dtype=dtype).to(device).eval()
+    return processor, model
+
+
 def bench(out_dir: Path, images: int = 20, warmup: int = 3) -> Sam3Result:
     import torch
     from PIL import Image
-    from transformers import Sam3Model, Sam3Processor
 
     device = env.torch_device()
     dtype = _dtype(device)
     pool_dir = env.scratch() / "spike-sam3"
     pool = write_pool(pool_dir, images + warmup, seed=2)
-    frames = []
+    frames: list[Image.Image] = []
     for item in pool:
         with Image.open(pool_dir / item["file_name"]) as image:
             frames.append(image.convert("RGB"))
 
     start = time.perf_counter()
-    processor = Sam3Processor.from_pretrained(CHECKPOINT)
-    model = Sam3Model.from_pretrained(CHECKPOINT, torch_dtype=dtype).to(device).eval()
+    processor, model = _load(device, dtype)
     load_seconds = time.perf_counter() - start
 
     text_inputs = [processor(text=p, return_tensors="pt").to(device) for p in PROMPTS]
@@ -135,7 +148,7 @@ def bench(out_dir: Path, images: int = 20, warmup: int = 3) -> Sam3Result:
             run(frame)
         if device == "cuda":
             torch.cuda.reset_peak_memory_stats()
-        times = []
+        times: list[float] = []
         for frame in frames[warmup:]:
             sync()
             t = time.perf_counter()

@@ -32,7 +32,8 @@ if python("-m", "pip", "install", "-q", f"bugcrop-train @ git+{REPO}@{REF}#subdi
     sys.exit("installation failed")
 
 try:
-    from kaggle_secrets import UserSecretsClient
+    # Preinstalled only on Kaggle; typings/kaggle_secrets.pyi describes it elsewhere.
+    from kaggle_secrets import UserSecretsClient  # pyright: ignore[reportMissingModuleSource]
 
     os.environ["HF_TOKEN"] = UserSecretsClient().get_secret("HF_TOKEN")
 except Exception as error:  # the secret is optional
