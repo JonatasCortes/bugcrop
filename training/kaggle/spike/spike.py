@@ -85,21 +85,11 @@ def pilot(scale: str, label_minutes: str, epochs: str) -> None:
     cli("pilot", "package", PILOT, PILOT_OUT)
 
 
-print("Python", sys.version, "| stage", STAGE, flush=True)
-sh("nvidia-smi")
-if sh(
-    sys.executable,
-    "-m",
-    "pip",
-    "install",
-    "-q",
-    f"bugcrop-train @ git+{REPO}@{REF}#subdirectory=training",
-):
-    sys.exit("installation failed")
-
-
 def load_secret(name: str, attempts: int = 5) -> None:
-    """Export a Kaggle secret, retrying: the secrets service fails transiently at start."""
+    """Export a Kaggle secret, retrying: the secrets service fails transiently at start.
+
+    Runs before the install, which upgrades packages of the Kaggle image.
+    """
     # Preinstalled only on Kaggle; typings/kaggle_secrets.pyi describes it elsewhere.
     from kaggle_secrets import UserSecretsClient  # pyright: ignore[reportMissingModuleSource]
 
@@ -109,14 +99,26 @@ def load_secret(name: str, attempts: int = 5) -> None:
         try:
             os.environ[name] = UserSecretsClient().get_secret(name)
         except Exception as error:  # the secret is optional for the benchmarks
-            print(f"{name} not available, attempt {attempt} ({error})", flush=True)
+            cause = error.__cause__ or error.__context__
+            print(f"{name} not available, attempt {attempt} ({error}; {cause!r})", flush=True)
             time.sleep(10 * attempt)
         else:
             print(f"{name} loaded", flush=True)
             return
 
 
+print("Python", sys.version, "| stage", STAGE, flush=True)
+sh("nvidia-smi")
 load_secret("HF_TOKEN")
+if sh(
+    sys.executable,
+    "-m",
+    "pip",
+    "install",
+    "-q",
+    f"bugcrop-train @ git+{REPO}@{REF}#subdirectory=training",
+):
+    sys.exit("installation failed")
 
 if STAGE == "benchmarks":
     benchmarks()
