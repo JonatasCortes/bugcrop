@@ -101,6 +101,9 @@ def load_secret(name: str, attempts: int = 5) -> None:
         except Exception as error:  # the secret is optional for the benchmarks
             cause = error.__cause__ or error.__context__
             print(f"{name} not available, attempt {attempt} ({error}; {cause!r})", flush=True)
+            read = getattr(cause, "read", None)
+            if callable(read):  # the service explains a refusal in the body
+                print(f"service said: {read()[:500]!r}", flush=True)
             if getattr(cause, "code", None) == 400:  # not attached to this notebook
                 print(f"attach {name} in the editor: Add-ons -> Secrets", flush=True)
                 return
