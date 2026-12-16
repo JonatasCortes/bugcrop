@@ -18,6 +18,7 @@ Outputs go to /kaggle/working and are fetched with ``bugcrop-train kaggle output
 import os
 import subprocess
 import sys
+import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -96,13 +97,26 @@ if sh(
 ):
     sys.exit("installation failed")
 
-try:
+
+def load_secret(name: str, attempts: int = 5) -> None:
+    """Export a Kaggle secret, retrying: the secrets service fails transiently at start."""
     # Preinstalled only on Kaggle; typings/kaggle_secrets.pyi describes it elsewhere.
     from kaggle_secrets import UserSecretsClient  # pyright: ignore[reportMissingModuleSource]
 
-    os.environ["HF_TOKEN"] = UserSecretsClient().get_secret("HF_TOKEN")
-except Exception as error:  # the secret is optional for the benchmarks
-    print(f"HF_TOKEN not available ({error})", flush=True)
+    # Presence only, never values: tells a detached secret from a network failure.
+    print(f"secrets token in environment: {'KAGGLE_USER_SECRETS_TOKEN' in os.environ}")
+    for attempt in range(1, attempts + 1):
+        try:
+            os.environ[name] = UserSecretsClient().get_secret(name)
+        except Exception as error:  # the secret is optional for the benchmarks
+            print(f"{name} not available, attempt {attempt} ({error})", flush=True)
+            time.sleep(10 * attempt)
+        else:
+            print(f"{name} loaded", flush=True)
+            return
+
+
+load_secret("HF_TOKEN")
 
 if STAGE == "benchmarks":
     benchmarks()
