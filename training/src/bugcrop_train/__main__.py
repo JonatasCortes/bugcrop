@@ -7,6 +7,7 @@ import json
 import os
 import traceback
 from pathlib import Path
+from typing import Any
 
 from bugcrop_train import env
 
@@ -87,12 +88,76 @@ def _kaggle(args: argparse.Namespace) -> None:
     user = kaggle.username(args.user)
     kernel = kaggle.kernel_id(args.folder, user)
     if args.action == "push":
-        kernel = kaggle.push(args.folder, user, args.accelerator)
+        kernel = kaggle.push(args.folder, user, args.accelerator, args.stage)
         print(f"Pushed {kernel}. Follow it at https://www.kaggle.com/code/{kernel}")
     elif args.action == "status":
         kaggle.status(kernel)
     else:
         kaggle.output(kernel, args.dest)
+
+
+def _pilot(args: argparse.Namespace) -> None:
+    from bugcrop_train.pilot import collect, evaluate, package, review, teacher, train
+
+    if args.step == "collect":
+        collect.collect(args.root, scale=args.scale, seed=args.seed)
+    elif args.step == "label":
+        index, total = (int(v) for v in args.shard.split("/"))
+        teacher.run(args.root, shard=index, shards=total, minutes=args.minutes)
+    elif args.step == "merge":
+        print(json.dumps(teacher.merge(args.root), indent=2))
+    elif args.step == "train":
+        onnx = train.train(args.root, size=args.size, epochs=args.epochs, batch=args.batch)
+        if onnx is not None:
+            print(f"[train] exported {onnx}", flush=True)
+    elif args.step == "package":
+        package.pack(args.root, args.out)
+    elif args.step == "review":
+        package.unpack(args.root)
+        review.serve(args.root, port=args.port)
+    else:
+        package.unpack(args.root)
+        print(evaluate.evaluate(args.root, provider=args.provider, examples=args.examples))
+
+
+def _pilot_parser(commands: Any) -> None:
+    pilot = commands.add_parser("pilot", help="how small a model is good enough (phase F1)")
+    steps = pilot.add_subparsers(dest="step", required=True)
+    root = {"type": Path, "help": "pilot folder"}
+
+    step = steps.add_parser("collect", help="find and download public images per scenario")
+    step.add_argument("root", **root)
+    step.add_argument("--scale", type=float, default=1.0, help="multiply every quota")
+    step.add_argument("--seed", type=int, default=0)
+
+    step = steps.add_parser("label", help="label the images with SAM 3 (one shard per GPU)")
+    step.add_argument("root", **root)
+    step.add_argument("--shard", default="0/1", help="this process's shard, e.g. 1/2")
+    step.add_argument("--minutes", type=float, default=None, help="time budget")
+
+    step = steps.add_parser("merge", help="join the label shards and summarize the teacher")
+    step.add_argument("root", **root)
+
+    step = steps.add_parser("train", help="fine-tune RF-DETR-Seg on the labels, export ONNX")
+    step.add_argument("root", **root)
+    step.add_argument("--size", default="nano")
+    step.add_argument("--epochs", type=int, default=20)
+    step.add_argument("--batch", type=int, default=8, help="per GPU")
+
+    step = steps.add_parser("package", help="copy what review and evaluation need")
+    step.add_argument("root", **root)
+    step.add_argument("out", type=Path)
+
+    step = steps.add_parser("review", help="review the reference labels in the browser")
+    step.add_argument("root", **root)
+    step.add_argument("--port", type=int, default=8765)
+
+    step = steps.add_parser("eval", help="score the model variants against the reference")
+    step.add_argument("root", **root)
+    step.add_argument("--provider", default="auto", choices=["auto", "cpu", "coreml", "cuda"])
+    step.add_argument("--examples", type=int, default=3, help="worst images per scenario")
+
+    pilot.set_defaults(func=_pilot)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -106,7 +171,10 @@ def _parser() -> argparse.ArgumentParser:
     kag.add_argument("--user", default=None, help="Kaggle user name (or set KAGGLE_USERNAME)")
     kag.add_argument("--accelerator", default="NvidiaTeslaT4", help="Kaggle accelerator id")
     kag.add_argument("--dest", type=Path, default=Path("runs/kaggle"), help="where outputs go")
+    kag.add_argument("--stage", default=None, help="launcher stage to run (push only)")
     kag.set_defaults(func=_kaggle)
+
+    _pilot_parser(commands)
 
     spike = commands.add_parser("spike", help="viability benchmarks (phase F1)")
     tasks = spike.add_subparsers(dest="task", required=True)

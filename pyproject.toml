@@ -155,8 +155,9 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
 "noxfile.py" = ["D"]
-# Internal, never-published training pipeline: docstrings optional, subprocess allowed.
-"training/**" = ["D1", "S603", "S607"]
+# Internal, never-published training pipeline: docstrings optional, subprocess and
+# non-cryptographic random sampling allowed.
+"training/**" = ["D1", "S311", "S603", "S607"]
 "training/tests/**" = ["D", "S101"]
 
 # --------------------------------------------------------------------------- #
@@ -178,7 +179,8 @@ mypy_path = "typings"
 
 [tool.pyright]
 include = ["src", "tests", "noxfile.py", "training"]
-pythonVersion = "3.11"
+# No pythonVersion: pyright follows the interpreter it analyzes, so it reads each numpy
+# release's stubs with the Python they were written for (CI runs it on 3.11).
 typeCheckingMode = "strict"
 stubPath = "typings"
 
