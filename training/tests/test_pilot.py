@@ -85,6 +85,14 @@ def test_subtract_removes_pin() -> None:
     assert cleaned.area == 80
 
 
+def test_subtract_keeps_organism_named_as_pin() -> None:
+    damselfly = Instance((0, 0, 30, 4), 0.9, np.ones((4, 30), dtype=bool))
+    same_shape = Instance((0, 0, 30, 4), 0.8, np.ones((4, 30), dtype=bool))
+    kept = inst.subtract(damselfly, [same_shape])
+    assert kept is not None
+    assert (kept.box, kept.area) == (damselfly.box, damselfly.area)
+
+
 def test_tiles_cover_image_with_overlap() -> None:
     windows = inst.tiles(2000, 1000, 640, overlap=0.25)
     covered = np.zeros((1000, 2000), dtype=bool)
@@ -227,14 +235,17 @@ def test_pack_and_unpack(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_scale_andviews() -> None:
+def test_scale_and_views() -> None:
     scaled = train.scale(square(100, 100, 50), 0.5)
     assert scaled is not None
     assert scaled.box == (50, 50, 75, 75)
     big = Image.new("RGB", (2048, 1536))
     views = train.training_views(big, [square(100, 100, 50)])
     assert views[0][0].size == (1024, 768)
-    assert len(views) == 1 + len(inst.tiles(2048, 1536, train.SIDE, overlap=0.25))
+    assert len(views) == 1 + len(inst.tiles(2048, 1536, train.TILE, overlap=0.25))
+    assert all(view.size == (train.TILE, train.TILE) for view, _ in views[1:])
+    medium = Image.new("RGB", (1300, 900))
+    assert len(train.training_views(medium, [])) == 1  # shrunk only
 
 
 class FakeSession:

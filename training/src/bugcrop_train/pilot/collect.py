@@ -13,7 +13,10 @@ import io
 import json
 import math
 import random
+import time
+import urllib.error
 import urllib.request
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -152,16 +155,36 @@ class Record:
     sha256: str
 
 
-def _read(url: str) -> bytes:
+def _retry_after(error: OSError, attempt: int) -> float | None:
+    """Seconds to wait before retrying after ``error``, or None if retrying is pointless."""
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code != 429 and error.code < 500:
+            return None  # gone, forbidden...: asking again will not help
+        header = error.headers.get("Retry-After", "")
+        if header.isdigit():
+            return min(float(header), 60.0)
+    return 2.0 ** (attempt + 2) * random.uniform(0.5, 1.5)  # rate limits, timeouts
+
+
+def _read(url: str, attempts: int = 4) -> bytes:
     if not url.startswith(("http://", "https://")):
         return Path(url).read_bytes()
     # The scheme is checked above: only http(s) reaches urllib.
     request = urllib.request.Request(url, headers={"User-Agent": sources.USER_AGENT})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-        data: bytes = response.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise ValueError("image too large")
-    return data
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+                data: bytes = response.read(MAX_BYTES + 1)
+        except OSError as error:
+            wait = _retry_after(error, attempt)
+            if wait is None or attempt == attempts - 1:
+                raise
+            time.sleep(wait)
+        else:
+            if len(data) > MAX_BYTES:
+                raise ValueError("image too large")
+            return data
+    raise AssertionError("unreachable")
 
 
 def store(data: bytes, path: Path, max_side: int) -> tuple[int, int]:
@@ -173,6 +196,12 @@ def store(data: bytes, path: Path, max_side: int) -> tuple[int, int]:
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, quality=92)
     return image.size
+
+
+def _reason(error: Exception) -> str:
+    if isinstance(error, urllib.error.HTTPError):
+        return f"HTTP {error.code}"
+    return type(error).__name__
 
 
 def _download(candidate: Candidate, out: Path, max_side: int) -> tuple[Candidate, Any]:
@@ -205,9 +234,11 @@ def collect(out: Path, scale: float = 1.0, seed: int = 0, workers: int = 16) -> 
                     pool.map(_download, candidates, repeat(out), repeat(scenario.max_side))
                 )
             ok = 0
+            reasons: Counter[str] = Counter()
             for candidate, result in results:
                 if isinstance(result, Exception):
                     failures += 1
+                    reasons[_reason(result)] += 1
                     continue
                 if ok >= want_ref + want_train:
                     (out / "images" / f"{candidate.id}.jpg").unlink(missing_ok=True)
@@ -227,7 +258,8 @@ def collect(out: Path, scale: float = 1.0, seed: int = 0, workers: int = 16) -> 
                 ok += 1
             print(
                 f"[collect] {scenario.name}: {ok}/{want_ref + want_train} images "
-                f"from {len(candidates)} candidates",
+                f"from {len(candidates)} candidates"
+                + (f"; failed: {dict(reasons.most_common())}" if reasons else ""),
                 flush=True,
             )
     records = _dedupe(records)

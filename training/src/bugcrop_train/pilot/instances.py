@@ -107,8 +107,13 @@ def suppress(instances: list[Instance], iou: float = 0.5, contained: float = 0.9
     return kept
 
 
-def subtract(instance: Instance, others: list[Instance]) -> Instance | None:
-    """Remove the pixels of ``others`` (pins, labels, scale bars) from ``instance``."""
+def subtract(instance: Instance, others: list[Instance], *, same: float = 0.5) -> Instance | None:
+    """Remove the pixels of ``others`` (pins, labels, scale bars) from ``instance``.
+
+    An ``other`` covering more than ``same`` of the instance is the organism itself under
+    another name (a damselfly taken for a pin, say), so it is left alone: a real pin or
+    label only ever hides a small part of an organism.
+    """
     mask = instance.mask.copy()
     x0, y0, x1, y1 = instance.box
     for other in others:
@@ -116,9 +121,13 @@ def subtract(instance: Instance, others: list[Instance]) -> Instance | None:
         ix0, iy0, ix1, iy1 = max(x0, ox0), max(y0, oy0), min(x1, ox1), min(y1, oy1)
         if ix0 >= ix1 or iy0 >= iy1:
             continue
-        mask[iy0 - y0 : iy1 - y0, ix0 - x0 : ix1 - x0] &= ~other.mask[
-            iy0 - oy0 : iy1 - oy0, ix0 - ox0 : ix1 - ox0
-        ]
+        hidden = (
+            instance.mask[iy0 - y0 : iy1 - y0, ix0 - x0 : ix1 - x0]
+            & other.mask[iy0 - oy0 : iy1 - oy0, ix0 - ox0 : ix1 - ox0]
+        )
+        if hidden.sum() > same * instance.area:
+            continue
+        mask[iy0 - y0 : iy1 - y0, ix0 - x0 : ix1 - x0] &= ~hidden
     return from_mask(mask, instance.score, x0, y0)
 
 

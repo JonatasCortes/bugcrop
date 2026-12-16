@@ -6,7 +6,10 @@ positive prompts are merged by mask NMS, then the masks of the subtractive promp
 labels, scale bars, color charts) are removed from them.
 
 Images whose long side exceeds ``TILE_ABOVE`` are also labeled tile by tile, since SAM 3
-sees every input at about 1008 px and would miss small organisms in a whole drawer.
+sees every input at about 1008 px and returns at most 200 objects per prompt: in a whole
+drawer it misses the small specimens. Tiles of ``TILE`` px reach SAM 3 enlarged about twice
+and hold few enough specimens; they use ``TILE_PROMPTS``, the prompts of dense scenes,
+which keeps the many tile passes affordable.
 
 For the reference images the *resolution probe* runs too: the image is squashed to the
 Nano's 312 px (and to 504 px, the Large's input), then given to SAM 3. If even SAM 3 misses
@@ -54,8 +57,9 @@ POSITIVE = (
     "flatworm",
 )
 SUBTRACTIVE = ("pin", "paper label", "scale bar", "color chart")
+TILE_PROMPTS = ("insect", "larva", "spider", "mite", "snail shell", *SUBTRACTIVE)
 THRESHOLD = 0.5
-TILE = 1008
+TILE = 504
 TILE_ABOVE = 1400
 PROBES = (312, 504)
 MIN_AREA = 16  # pixels; smaller blobs are noise at these resolutions
@@ -89,8 +93,11 @@ class Teacher:
                 )
                 self.texts.append((prompt, features, tokens))
 
-    def segment(self, image: Image.Image) -> list[Instance]:
-        """Organism instances in ``image``, in its pixel coordinates."""
+    def segment(self, image: Image.Image, prompts: tuple[str, ...] | None = None) -> list[Instance]:
+        """Organism instances in ``image``, in its pixel coordinates.
+
+        ``prompts`` limits the pass to those prompts; all of them by default.
+        """
         import torch
 
         with torch.inference_mode():
@@ -102,6 +109,8 @@ class Teacher:
             organisms: list[Instance] = []
             subtractive: list[Instance] = []
             for prompt, features, tokens in self.texts:
+                if prompts is not None and prompt not in prompts:
+                    continue
                 out = self._forward(vision, features, tokens)
                 result = self.processor.post_process_instance_segmentation(
                     out, threshold=THRESHOLD, mask_threshold=0.5, target_sizes=sizes
@@ -141,7 +150,7 @@ class Teacher:
         if max(width, height) > TILE_ABOVE:
             for window in inst.tiles(width, height, TILE, overlap=0.25):
                 tile = image.crop(window)
-                for o in self.segment(tile):
+                for o in self.segment(tile, TILE_PROMPTS):
                     shifted = o.shifted(window[0], window[1])
                     if not inst.touches_inner_edge(shifted, window, width, height):
                         found.append(shifted)

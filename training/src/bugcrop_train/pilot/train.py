@@ -29,6 +29,10 @@ if TYPE_CHECKING:
     from bugcrop_train.pilot.instances import Instance
 
 SIDE = 1024
+# Large images (drawers, traps) also train on tiles of the size Nano tiles with at inference
+# (``predict.Model``), so its tiled pass sees specimens at the scale it learned them.
+TILE = 640
+TILE_ABOVE = 1400
 CATEGORY = {"id": 1, "name": "organism", "supercategory": "none"}
 
 
@@ -53,14 +57,16 @@ def _validation(group: str) -> bool:
 def training_views(
     image: Image.Image, labels: list[Instance]
 ) -> list[tuple[Image.Image, list[Instance]]]:
-    """Return the whole image shrunk to ``SIDE``, plus full-resolution tiles if larger."""
+    """Return the whole image shrunk to ``SIDE``, plus full-resolution tiles if it is large."""
     width, height = image.size
     factor = min(1.0, SIDE / max(width, height))
     if factor == 1.0:
         return [(image, labels)]
     small = image.resize((round(width * factor), round(height * factor)), Image.Resampling.LANCZOS)
     views = [(small, [s for s in (scale(o, factor) for o in labels) if s is not None])]
-    for window in inst.tiles(width, height, SIDE, overlap=0.25):
+    if max(width, height) <= TILE_ABOVE:
+        return views
+    for window in inst.tiles(width, height, TILE, overlap=0.25):
         parts = [p for p in (inst.crop(o, window) for o in labels) if p is not None]
         views.append((image.crop(window), [p for p in parts if p.area >= 16]))
     return views
