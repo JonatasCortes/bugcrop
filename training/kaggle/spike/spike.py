@@ -86,7 +86,7 @@ def pilot(scale: str, label_minutes: str, epochs: str) -> None:
 
 
 def load_secret(name: str, attempts: int = 5) -> None:
-    """Export a Kaggle secret, retrying: the secrets service fails transiently at start.
+    """Export a Kaggle secret, retrying: the secrets service can fail transiently.
 
     Runs before the install, which upgrades packages of the Kaggle image.
     """
@@ -101,6 +101,9 @@ def load_secret(name: str, attempts: int = 5) -> None:
         except Exception as error:  # the secret is optional for the benchmarks
             cause = error.__cause__ or error.__context__
             print(f"{name} not available, attempt {attempt} ({error}; {cause!r})", flush=True)
+            if getattr(cause, "code", None) == 400:  # not attached to this notebook
+                print(f"attach {name} in the editor: Add-ons -> Secrets", flush=True)
+                return
             time.sleep(10 * attempt)
         else:
             print(f"{name} loaded", flush=True)
