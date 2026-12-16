@@ -68,6 +68,7 @@ test = [
 lint = [
     "ruff>=0.9",
     "mypy>=1.14",
+    "pyright[nodejs]>=1.1.414",
 ]
 docs = [
     "zensical>=0.1.6",
@@ -168,6 +169,18 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 files = ["src", "tests", "noxfile.py"]
+# Local stubs for dependencies that ship no type information (see typings/).
+mypy_path = "typings"
+
+# --------------------------------------------------------------------------- #
+# Pyright (also what VS Code's Pylance reads, so the editor and CI agree)
+# --------------------------------------------------------------------------- #
+
+[tool.pyright]
+include = ["src", "tests", "noxfile.py", "training"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+stubPath = "typings"
 
 # --------------------------------------------------------------------------- #
 # Pytest / coverage

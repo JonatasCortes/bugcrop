@@ -14,6 +14,8 @@ uv sync --all-packages      # library + dev tools + this package (PyTorch, rfdet
 uv run bugcrop-train --help
 ```
 
+Checks (also run in CI, on Windows): `uvx nox -s training`.
+
 ## Viability benchmarks (phase F1)
 
 | Command | Measures |
