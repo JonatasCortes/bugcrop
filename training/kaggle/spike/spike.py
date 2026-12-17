@@ -36,12 +36,21 @@ STAGE = "benchmarks"
 OUT = "/kaggle/working/spike"
 PILOT = "/kaggle/tmp/pilot"  # scratch: thousands of files, not kept
 PILOT_OUT = "/kaggle/working/pilot"
-# Field photos where the teacher found nothing (two damselflies), then two it got right.
-DEBUG_IMAGES = (
-    "https://inaturalist-open-data.s3.amazonaws.com/photos/610415407/large.jpg",
-    "https://inaturalist-open-data.s3.amazonaws.com/photos/608319340/large.jpg",
-    "https://inaturalist-open-data.s3.amazonaws.com/photos/454135927/large.jpeg",
-    "https://inaturalist-open-data.s3.amazonaws.com/photos/456561013/large.jpeg",
+# iNaturalist photos: two damselflies "insect" scored too low, a harvestman, a mosquito, a
+# stick insect, a crane fly and a mantis (thin or unusual), then two the teacher got right.
+DEBUG_IMAGES = tuple(
+    f"https://inaturalist-open-data.s3.amazonaws.com/photos/{photo}"
+    for photo in (
+        "610415407/large.jpg",
+        "608319340/large.jpg",
+        "426281620/large.jpg",
+        "612817093/large.jpg",
+        "615169284/large.jpg",
+        "619158765/large.jpg",
+        "716221817/large.jpg",
+        "454135927/large.jpeg",
+        "456561013/large.jpeg",
+    )
 )
 
 

@@ -35,14 +35,35 @@ if TYPE_CHECKING:
     from bugcrop_train.pilot.instances import Instance
 
 CHECKPOINT = "facebook/sam3"
+# SAM 3 scores "insect" low on insects of unusual shape (0.23 and 0.43 on two damselflies,
+# 0.8-1.0 on a moth or a beetle), so the common orders and body plans get their own names.
 POSITIVE = (
     "insect",
+    "beetle",
+    "butterfly",
+    "moth",
+    "fly",
+    "mosquito",
+    "crane fly",
+    "bee",
+    "wasp",
+    "ant",
+    "dragonfly",
+    "damselfly",
+    "grasshopper",
+    "mantis",
+    "stick insect",
+    "cockroach",
+    "cicada",
+    "aphid",
     "caterpillar",
     "larva",
     "pupa",
     "spider",
+    "harvestman",
     "scorpion",
     "mite",
+    "tick",
     "centipede",
     "millipede",
     "woodlouse",
@@ -57,7 +78,7 @@ POSITIVE = (
     "flatworm",
 )
 SUBTRACTIVE = ("pin", "paper label", "scale bar", "color chart")
-TILE_PROMPTS = ("insect", "larva", "spider", "mite", "snail shell", *SUBTRACTIVE)
+TILE_PROMPTS = ("insect", "beetle", "moth", "larva", "spider", "mite", "snail shell", *SUBTRACTIVE)
 THRESHOLD = 0.5
 TILE = 504
 TILE_ABOVE = 1400

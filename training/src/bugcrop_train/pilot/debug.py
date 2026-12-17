@@ -9,6 +9,7 @@ erases. Overlays of each variant are saved next to the log, so they show on Kagg
 from __future__ import annotations
 
 import io
+import time
 from typing import TYPE_CHECKING
 
 from PIL import Image, ImageOps
@@ -33,8 +34,18 @@ def debug(out: Path, urls: list[str]) -> None:
         with Image.open(io.BytesIO(collect.read(url))) as source:
             image = ImageOps.exif_transpose(source).convert("RGB")
         image.thumbnail((SIDE, SIDE), Image.Resampling.LANCZOS)
+        teacher.detect(image, threshold=LOW)  # warm-up
+        start = time.perf_counter()
+        teacher.detect(image, prompts=(), threshold=LOW)
+        vision = time.perf_counter() - start
+        start = time.perf_counter()
         found = teacher.detect(image, threshold=LOW)
-        print(f"\n[debug] {index}: {url} {image.size}", flush=True)
+        per_prompt = (time.perf_counter() - start - vision) / len(teacher.texts)
+        print(
+            f"\n[debug] {index}: {url} {image.size}; vision {vision * 1000:.0f} ms, "
+            f"{per_prompt * 1000:.0f} ms per prompt x {len(teacher.texts)}",
+            flush=True,
+        )
         by_prompt: dict[str, list[float]] = {}
         for prompt, o in found:
             by_prompt.setdefault(prompt, []).append(o.score)

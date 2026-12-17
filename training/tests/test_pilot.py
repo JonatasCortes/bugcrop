@@ -119,11 +119,16 @@ def test_debug_reports_and_draws(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     class FakeTeacher:
+        texts = ("insect", "pin")
+
         def __init__(self, device: str) -> None:
             pass
 
-        def detect(self, image: Image.Image, threshold: float) -> list[tuple[str, Instance]]:
-            return [("insect", square(10, 10, 30, 0.45)), ("pin", square(10, 10, 30, 0.7))]
+        def detect(
+            self, image: Image.Image, prompts: tuple[str, ...] | None = None, threshold: float = 0.5
+        ) -> list[tuple[str, Instance]]:
+            found = [("insect", square(10, 10, 30, 0.45)), ("pin", square(10, 10, 30, 0.7))]
+            return [(p, o) for p, o in found if prompts is None or p in prompts]
 
     source = tmp_path / "in.jpg"
     Image.new("RGB", (200, 100), "white").save(source)
