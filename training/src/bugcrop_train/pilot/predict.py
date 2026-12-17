@@ -3,7 +3,9 @@
 * ``plain``: one pass over the whole image squashed to the model's input.
 * ``tiled``: the whole-image pass plus overlapping tiles, for small organisms.
 * ``refined``: ``tiled``, then each organism is segmented again in a window around it,
-  where it fills the model's input, so the mask comes out with far more detail.
+  where it fills more of the model's input, so the mask comes out with more detail. The
+  window is never under half the input: enlarged further, a small organism looks like
+  nothing the model was trained on, and it segments only its most salient part.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 MIN_SCORE = 0.05  # low on purpose: average precision needs the whole score range
 REFINE_ABOVE = 0.25  # refining costs one pass per organism; skip the hopeless ones
+REFINE_AGREE = 0.5  # mask IoU the refined mask needs with the original to replace it
 VARIANTS = ("plain", "tiled", "refined")
 ProviderSpec = str | tuple[str, dict[str, str]]
 
@@ -155,7 +158,7 @@ class Model:
         self, image: Image.Image, o: Instance, width: int, height: int
     ) -> Instance | None:
         x0, y0, x1, y1 = o.box
-        side = max(64, round(1.5 * max(x1 - x0, y1 - y0)))
+        side = max(self.side // 2, round(1.5 * max(x1 - x0, y1 - y0)))
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         wx0 = max(0, min(width - side, round(cx - side / 2))) if side < width else 0
         wy0 = max(0, min(height - side, round(cy - side / 2))) if side < height else 0
@@ -163,7 +166,7 @@ class Model:
         target = o.shifted(-wx0, -wy0)
         candidates = self.run(image.crop(window))
         best = max(candidates, key=lambda c: inst.mask_iou(c, target), default=None)
-        if best is None or inst.mask_iou(best, target) < 0.3:
+        if best is None or inst.mask_iou(best, target) < REFINE_AGREE:
             return None
         # Keep the new mask near the old one so a neighbor is never absorbed.
         reach = max(2, round(0.1 * math.hypot(x1 - x0, y1 - y0)))
