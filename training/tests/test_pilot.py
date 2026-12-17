@@ -10,13 +10,14 @@ import pytest
 from PIL import Image
 
 from bugcrop_train import kaggle_cli
-from bugcrop_train.pilot import debug, package, teacher, train
+from bugcrop_train.pilot import debug, package, rules, teacher, train
 from bugcrop_train.pilot import instances as inst
 from bugcrop_train.pilot.collect import Record, read_records, write_records
-from bugcrop_train.pilot.evaluate import Tally, greedy, iou_matrix, reference
+from bugcrop_train.pilot.evaluate import Tally, freeze, greedy, iou_matrix, reference
 from bugcrop_train.pilot.instances import Instance
 from bugcrop_train.pilot.predict import Model
 from bugcrop_train.pilot.review import Session
+from bugcrop_train.pilot.rules import Detection, Rules
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -102,17 +103,56 @@ def test_subtract_keeps_organism_named_by_several_parts() -> None:
     assert kept.area == insect.area
 
 
-def test_combine_thresholds_merges_and_subtracts() -> None:
+def test_rules_threshold_merge_and_subtract() -> None:
     found = [
-        ("insect", square(0, 0, 20, 0.8)),
-        ("larva", square(1, 1, 20, 0.6)),  # the same organism again
-        ("spider", square(50, 50, 20, 0.4)),  # below the default threshold
-        ("pin", Instance((0, 0, 2, 20), 0.9, np.ones((20, 2), dtype=bool))),
+        Detection("insect", False, square(0, 0, 20, 0.8)),
+        Detection("larva", False, square(1, 1, 20, 0.6)),  # the same organism again
+        Detection("spider", False, square(50, 50, 20, 0.4)),  # below the default threshold
+        Detection("pin", False, Instance((0, 0, 2, 20), 0.9, np.ones((20, 2), dtype=bool))),
     ]
-    kept = teacher.combine(found)
-    assert [o.area for o in kept] == [400 - 40]
-    assert len(teacher.combine(found, 0.3)) == 2
-    assert teacher.combine(found, subtract=False)[0].area == 400
+    assert [o.area for o in rules.apply(found)] == [400 - 40]
+    assert len(rules.apply(found, Rules(threshold=0.3))) == 2
+    assert rules.apply(found, Rules(subtract=False))[0].area == 400
+
+
+def test_rules_vague_prompts_need_a_higher_score() -> None:
+    found = [Detection("larva", False, square(0, 0, 20, 0.6))]
+    assert len(rules.apply(found)) == 1
+    assert rules.apply(found, Rules(vague=frozenset({"larva"}), vague_threshold=0.7)) == []
+
+
+def test_rules_agreement_counts_distinct_prompts() -> None:
+    beetle = [
+        Detection("insect", False, square(0, 0, 20, 0.9)),
+        Detection("beetle", False, square(1, 0, 20, 0.35)),  # weak, but confirms
+    ]
+    debris = [Detection("larva", False, square(50, 50, 10, 0.9))]
+    kept = rules.apply(beetle + debris, Rules(agree=2))
+    assert [o.box for o in kept] == [(0, 0, 20, 20)]
+    assert rules.votes(beetle + debris) == [2, 2, 1]
+
+
+def test_rules_drop_tile_pieces_of_a_whole_organism() -> None:
+    ring = np.ones((40, 40), dtype=bool)
+    ring[10:30, 10:30] = False  # a mask with a hole, like a shiny beetle's
+    whole = Detection("insect", False, Instance((0, 0, 40, 40), 0.9, ring))
+    piece = Detection("beetle", True, square(15, 15, 10, 0.8))  # inside the hole
+    neighbor = Detection("insect", True, square(60, 0, 10, 0.8))
+    kept = rules.apply([whole, piece, neighbor], Rules(parts=0.5))
+    assert sorted(o.box for o in kept) == [(0, 0, 40, 40), (60, 0, 70, 10)]
+    assert len(rules.apply([whole, piece, neighbor])) == 3
+    assert rules.outline(whole.instance).area == 1600
+
+
+def test_raw_detections_round_trip(tmp_path: Path) -> None:
+    d = Detection("moth", True, square(3, 4, 5, 0.7))
+    path = tmp_path / "raw.jsonl.gz"
+    import gzip
+
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps({"id": "a", "detections": [rules.to_json(d)]}) + "\n")
+    back = teacher.read_raw(path)["a"][0]
+    assert (back.prompt, back.tile, back.instance.box) == ("moth", True, (3, 4, 8, 9))
 
 
 def test_debug_reports_and_draws(
@@ -271,12 +311,22 @@ def test_review_session_hit_and_decide(tmp_path: Path) -> None:
     assert status == {"reviewed": 1, "excluded": 1, "unreviewed": 0}
     assert len(truth["img0"]) == 1
 
+    freeze(tmp_path)
+    (tmp_path / "labels" / "teacher.jsonl").write_text("", encoding="utf-8")  # relabeled
+    records, truth, _ = reference(tmp_path)
+    assert [r.id for r in records] == ["img0"]
+    assert len(truth["img0"]) == 1
+
 
 def test_pack_and_unpack(tmp_path: Path) -> None:
     run, out = tmp_path / "run", tmp_path / "out"
     make_run(run)
     (run / "labels" / "teacher-0.jsonl").write_text("", encoding="utf-8")  # a shard
+    (run / "labels" / "raw-0.jsonl.gz").write_bytes(b"")  # a shard
+    (run / "labels" / "raw.jsonl.gz").write_bytes(b"")
     package.pack(run, out)
+    assert (out / "labels" / "raw.jsonl.gz").exists()
+    assert not (out / "labels" / "raw-0.jsonl.gz").exists()
     assert (out / "labels" / "teacher.jsonl").exists()
     assert not (out / "labels" / "teacher-0.jsonl").exists()
     assert not (out / "images").exists()

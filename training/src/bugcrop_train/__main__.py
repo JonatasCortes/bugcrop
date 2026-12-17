@@ -86,14 +86,15 @@ def _kaggle(args: argparse.Namespace) -> None:
     from bugcrop_train import kaggle_cli as kaggle
 
     user = kaggle.username(args.user)
-    kernel = kaggle.kernel_id(args.folder, user)
     if args.action == "push":
         kernel = kaggle.push(args.folder, user, args.accelerator, args.stage)
         print(f"Pushed {kernel}. Follow it at https://www.kaggle.com/code/{kernel}")
+    elif args.action == "dataset":
+        print(f"Uploaded the private dataset {kaggle.dataset(args.folder, user)}")
     elif args.action == "status":
-        kaggle.status(kernel)
+        kaggle.status(kaggle.kernel_id(args.folder, user))
     else:
-        kaggle.output(kernel, args.dest)
+        kaggle.output(kaggle.kernel_id(args.folder, user), args.dest)
 
 
 def _pilot(args: argparse.Namespace) -> None:
@@ -103,7 +104,14 @@ def _pilot(args: argparse.Namespace) -> None:
         collect.collect(args.root, scale=args.scale, seed=args.seed)
     elif args.step == "label":
         index, total = (int(v) for v in args.shard.split("/"))
-        teacher.run(args.root, shard=index, shards=total, minutes=args.minutes)
+        teacher.run(
+            args.root,
+            shard=index,
+            shards=total,
+            minutes=args.minutes,
+            split=args.split,
+            probes=args.probes,
+        )
     elif args.step == "merge":
         print(json.dumps(teacher.merge(args.root), indent=2))
     elif args.step == "train":
@@ -115,6 +123,12 @@ def _pilot(args: argparse.Namespace) -> None:
     elif args.step == "review":
         package.unpack(args.root)
         review.serve(args.root, port=args.port)
+    elif args.step == "freeze":
+        print(json.dumps(evaluate.freeze(args.root), indent=2))
+    elif args.step == "tune":
+        from bugcrop_train.pilot import tune
+
+        print(tune.tune(args.root, args.raw))
     elif args.step == "debug":
         from bugcrop_train.pilot import debug
 
@@ -138,6 +152,10 @@ def _pilot_parser(commands: Any) -> None:
     step.add_argument("root", **root)
     step.add_argument("--shard", default="0/1", help="this process's shard, e.g. 1/2")
     step.add_argument("--minutes", type=float, default=None, help="time budget")
+    step.add_argument("--split", choices=["reference", "train"], help="only this split")
+    step.add_argument(
+        "--no-probes", dest="probes", action="store_false", help="skip the resolution probe"
+    )
 
     step = steps.add_parser("merge", help="join the label shards and summarize the teacher")
     step.add_argument("root", **root)
@@ -155,6 +173,13 @@ def _pilot_parser(commands: Any) -> None:
     step = steps.add_parser("review", help="review the reference labels in the browser")
     step.add_argument("root", **root)
     step.add_argument("--port", type=int, default=8765)
+
+    step = steps.add_parser("freeze", help="keep the reviewed reference apart from relabeling")
+    step.add_argument("root", **root)
+
+    step = steps.add_parser("tune", help="score the teacher's rules against the review")
+    step.add_argument("root", **root)
+    step.add_argument("raw", type=Path, help="raw.jsonl.gz of the reference images")
 
     step = steps.add_parser("debug", help="explain the teacher's detections, prompt by prompt")
     step.add_argument("root", type=Path, help="folder for the overlays")
@@ -174,8 +199,10 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     kag = commands.add_parser("kaggle", help="run launchers on Kaggle (push, status, output)")
-    kag.add_argument("action", choices=["push", "status", "output"])
-    kag.add_argument("folder", type=Path, help="launcher folder, e.g. training/kaggle/spike")
+    kag.add_argument("action", choices=["push", "status", "output", "dataset"])
+    kag.add_argument(
+        "folder", type=Path, help="launcher folder (e.g. training/kaggle/spike) or dataset folder"
+    )
     kag.add_argument("--user", default=None, help="Kaggle user name (or set KAGGLE_USERNAME)")
     kag.add_argument("--accelerator", default="NvidiaTeslaT4", help="Kaggle accelerator id")
     kag.add_argument("--dest", type=Path, default=Path("runs/kaggle"), help="where outputs go")

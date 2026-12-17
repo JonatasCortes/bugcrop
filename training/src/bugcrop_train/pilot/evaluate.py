@@ -128,18 +128,24 @@ class Tally:
         }
 
 
+FROZEN = "reference.jsonl"
+
+
 def reference(root: Path) -> tuple[list[Record], dict[str, list[Instance]], dict[str, int]]:
     """Return the reference records and their reviewed teacher labels.
 
-    Images the reviewer excluded are dropped; instances marked wrong are removed. Without a
-    review file the raw teacher labels are used (and the report says so).
+    Images the reviewer excluded are dropped; instances marked wrong are removed. Once
+    :func:`freeze` has run, ``labels/reference.jsonl`` holds that result, so relabeling the
+    images later never disturbs the review. Without a review the raw teacher labels are used
+    (and the report says so).
     """
-    labels = read_labels(root / "labels" / "teacher.jsonl")
     review_path = root / "review.json"
     review: dict[str, Any] = (
         json.loads(review_path.read_text(encoding="utf-8")) if review_path.exists() else {}
     )
-    records = [r for r in read_records(root) if r.split == "reference" and r.id in labels]
+    frozen = root / "labels" / FROZEN
+    labels = read_labels(frozen if frozen.exists() else root / "labels" / "teacher.jsonl")
+    records = [r for r in read_records(root) if r.split == "reference"]
     kept: list[Record] = []
     truth: dict[str, list[Instance]] = {}
     status = {"reviewed": 0, "excluded": 0, "unreviewed": 0}
@@ -149,13 +155,29 @@ def reference(root: Path) -> tuple[list[Record], dict[str, list[Instance]], dict
             status["unreviewed"] += 1
         elif decision["status"] == "exclude":
             status["excluded"] += 1
-            continue
         else:
             status["reviewed"] += 1
-        wrong: set[int] = {int(i) for i in decision.get("wrong", [])} if decision else set()
+        if record.id not in labels or (decision and decision["status"] == "exclude"):
+            continue
+        wrong: set[int] = set()
+        if decision and not frozen.exists():
+            wrong = {int(i) for i in decision.get("wrong", [])}
         truth[record.id] = [o for i, o in enumerate(labels[record.id]) if i not in wrong]
         kept.append(record)
     return kept, truth, status
+
+
+def freeze(root: Path) -> dict[str, int]:
+    """Write the reviewed reference to ``labels/reference.jsonl``, apart from the teacher's."""
+    records, truth, status = reference(root)
+    if status["unreviewed"]:
+        raise SystemExit(f"{status['unreviewed']} reference images are not reviewed yet")
+    lines = [
+        json.dumps({"id": r.id, "instances": [inst.to_json(o) for o in truth[r.id]]})
+        for r in records
+    ]
+    (root / "labels" / FROZEN).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return status
 
 
 def _table(rows: dict[str, dict[str, float | int | None]], key: str) -> list[str]:

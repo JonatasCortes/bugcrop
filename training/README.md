@@ -94,3 +94,22 @@ uv run bugcrop-train pilot eval runs/pilot/pilot
 ```
 
 Every image keeps its source URL, license and credit in `images.jsonl`.
+
+### Tuning the teacher against the review
+
+Labeling keeps every raw SAM 3 detection (prompt, score, whole image or tile) in
+`labels/raw.jsonl.gz`; the rules in `pilot/rules.py` turn them into labels: score
+thresholds, agreement between prompts, dropping tile detections that are pieces of an
+organism, cutting pins and labels out. To choose the rules with the review as ground truth:
+
+```bash
+uv run bugcrop-train pilot freeze runs/pilot/pilot      # the review survives relabeling
+mkdir -p runs/bugcrop-pilot-reference
+cp runs/pilot/pilot/reference.tar runs/bugcrop-pilot-reference/
+grep '"split": "reference"' runs/pilot/pilot/images.jsonl > runs/bugcrop-pilot-reference/images.jsonl
+uv run bugcrop-train kaggle dataset runs/bugcrop-pilot-reference --user <kaggle-user>  # private
+uv run bugcrop-train kaggle push training/kaggle/spike --user <kaggle-user> --stage teacher-raw
+# then Save Version in the editor; when it ends:
+uv run bugcrop-train kaggle output training/kaggle/spike --user <kaggle-user> --dest runs/raw
+uv run bugcrop-train pilot tune runs/pilot/pilot runs/raw/raw/raw.jsonl.gz
+```

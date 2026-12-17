@@ -65,6 +65,9 @@ def push(
         meta_path = staged / "kernel-metadata.json"
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         meta["id"] = str(meta["id"]).replace(PLACEHOLDER, user)
+        meta["dataset_sources"] = [
+            str(d).replace(PLACEHOLDER, user) for d in meta.get("dataset_sources", [])
+        ]
         meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
         if stage is not None:
             set_stage(staged / str(meta["code_file"]), stage)
@@ -73,6 +76,28 @@ def push(
             check=True,
         )
         return str(meta["id"])
+
+
+def dataset(folder: Path, user: str) -> str:
+    """Upload ``folder`` as the private dataset ``<user>/<folder name>``, or a new version of it.
+
+    For inputs a launcher needs that are not public (images already reviewed, say).
+    """
+    name = f"{user}/{folder.name}"
+    meta = {"title": folder.name, "id": name, "licenses": [{"name": "other"}]}
+    (folder / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    exists = (
+        subprocess.run(
+            [_kaggle(), "datasets", "status", name], check=False, capture_output=True
+        ).returncode
+        == 0
+    )
+    if exists:
+        command = ["datasets", "version", "-p", str(folder), "-m", "update"]
+    else:
+        command = ["datasets", "create", "-p", str(folder)]  # private unless --public
+    subprocess.run([_kaggle(), *command], check=True)
+    return name
 
 
 def status(kernel: str) -> None:

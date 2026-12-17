@@ -18,6 +18,7 @@ organisms at 312 px, no Nano can find them without tiles.
 
 from __future__ import annotations
 
+import gzip
 import json
 import time
 from typing import TYPE_CHECKING, Any
@@ -27,7 +28,9 @@ from PIL import Image
 
 from bugcrop_train import env
 from bugcrop_train.pilot import instances as inst
+from bugcrop_train.pilot import rules
 from bugcrop_train.pilot.collect import Record, read_records
+from bugcrop_train.pilot.rules import RAW_THRESHOLD, SUBTRACTIVE, Detection
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -77,13 +80,10 @@ POSITIVE = (
     "leech",
     "flatworm",
 )
-SUBTRACTIVE = ("pin", "paper label", "scale bar", "color chart")
 TILE_PROMPTS = ("insect", "beetle", "moth", "larva", "spider", "mite", "snail shell", *SUBTRACTIVE)
-THRESHOLD = 0.5
 TILE = 504
 TILE_ABOVE = 1400
 PROBES = (312, 504)
-MIN_AREA = 16  # pixels; smaller blobs are noise at these resolutions
 
 
 class Teacher:
@@ -118,7 +118,7 @@ class Teacher:
         self,
         image: Image.Image,
         prompts: tuple[str, ...] | None = None,
-        threshold: float = THRESHOLD,
+        threshold: float = RAW_THRESHOLD,
     ) -> list[tuple[str, Instance]]:
         """Every prompt's raw detections scoring at least ``threshold``, by prompt.
 
@@ -148,10 +148,6 @@ class Teacher:
                         found.append((prompt, instance))
         return found
 
-    def segment(self, image: Image.Image, prompts: tuple[str, ...] | None = None) -> list[Instance]:
-        """Organism instances in ``image``, in its pixel coordinates."""
-        return combine(self.detect(image, prompts))
-
     def _forward(self, vision: Any, features: Any, tokens: Any) -> Any:
         if self.shared_text:
             try:
@@ -169,18 +165,20 @@ class Teacher:
             attention_mask=tokens["attention_mask"],
         )
 
-    def label(self, image: Image.Image) -> list[Instance]:
-        """Whole-image pass plus, for large images, overlapping tiles."""
+    def detections(self, image: Image.Image) -> list[Detection]:
+        """Raw detections of the whole image plus, for large images, of overlapping tiles.
+
+        Tile detections touching an inner tile edge are dropped: a neighboring tile sees
+        that organism whole.
+        """
         width, height = image.size
-        found = self.segment(image)
+        found = [Detection(p, False, o) for p, o in self.detect(image)]
         if max(width, height) > TILE_ABOVE:
             for window in inst.tiles(width, height, TILE, overlap=0.25):
-                tile = image.crop(window)
-                for o in self.segment(tile, TILE_PROMPTS):
+                for p, o in self.detect(image.crop(window), TILE_PROMPTS):
                     shifted = o.shifted(window[0], window[1])
                     if not inst.touches_inner_edge(shifted, window, width, height):
-                        found.append(shifted)
-            found = inst.suppress(found)
+                        found.append(Detection(p, True, shifted))
         return found
 
     def probe(self, image: Image.Image, side: int) -> list[Instance]:
@@ -188,7 +186,8 @@ class Teacher:
         width, height = image.size
         small = image.resize((side, side), Image.Resampling.BILINEAR)
         found: list[Instance] = []
-        for o in self.segment(small):
+        detected = [Detection(p, False, o) for p, o in self.detect(small)]
+        for o in rules.apply(detected):
             full = Image.fromarray(o.full(side, side)).resize(
                 (width, height), Image.Resampling.NEAREST
             )
@@ -196,18 +195,6 @@ class Teacher:
             if scaled is not None:
                 found.append(scaled)
         return found
-
-
-def combine(
-    found: list[tuple[str, Instance]], threshold: float = THRESHOLD, *, subtract: bool = True
-) -> list[Instance]:
-    """Merge the organism detections of all prompts, then cut pins and labels out of them."""
-    organisms = [o for p, o in found if p not in SUBTRACTIVE and o.score >= threshold]
-    subtractive = [o for p, o in found if p in SUBTRACTIVE and o.score >= threshold]
-    merged = inst.suppress(organisms)
-    if subtract:
-        merged = [c for c in (inst.subtract(o, subtractive) for o in merged) if c is not None]
-    return [o for o in merged if o.area >= MIN_AREA]
 
 
 def _done(path: Path) -> set[str]:
@@ -235,15 +222,29 @@ def _order(records: list[Record]) -> list[Record]:
     return reference + train
 
 
-def run(root: Path, shard: int = 0, shards: int = 1, minutes: float | None = None) -> None:
-    """Label this shard's images into ``root/labels``; resumes where a previous run stopped."""
+def run(
+    root: Path,
+    shard: int = 0,
+    shards: int = 1,
+    minutes: float | None = None,
+    *,
+    split: str | None = None,
+    probes: bool = True,
+) -> None:
+    """Label this shard's images into ``root/labels``; resumes where a previous run stopped.
+
+    Besides the labels, every raw detection goes to ``raw-<shard>.jsonl.gz`` so the rules can
+    be tuned later without SAM 3. ``split`` limits the run to one split's images.
+    """
     device = env.torch_device()
     out = root / "labels"
     out.mkdir(parents=True, exist_ok=True)
     labels_path = out / f"teacher-{shard}.jsonl"
+    raw_path = out / f"raw-{shard}.jsonl.gz"
     probe_paths = {side: out / f"probe{side}-{shard}.jsonl" for side in PROBES}
     done = _done(labels_path)
-    todo = [r for i, r in enumerate(_order(read_records(root))) if i % shards == shard]
+    records = [r for r in read_records(root) if split is None or r.split == split]
+    todo = [r for i, r in enumerate(_order(records)) if i % shards == shard]
     todo = [r for r in todo if r.id not in done]
 
     start = time.perf_counter()
@@ -257,10 +258,14 @@ def run(root: Path, shard: int = 0, shards: int = 1, minutes: float | None = Non
         with Image.open(root / record.file) as source:
             image = source.convert("RGB")
         t = time.perf_counter()
-        found = teacher.label(image)
+        raw = teacher.detections(image)
+        found = rules.apply(raw)
         seconds = time.perf_counter() - t
+        with gzip.open(raw_path, "at", encoding="utf-8") as handle:
+            line = {"id": record.id, "detections": [rules.to_json(d) for d in raw]}
+            handle.write(json.dumps(line) + "\n")
         _append(labels_path, record, found, seconds)
-        if record.split == "reference":
+        if probes and record.split == "reference":
             for side, path in probe_paths.items():
                 t = time.perf_counter()
                 probed = teacher.probe(image, side)
@@ -297,6 +302,10 @@ def merge(root: Path) -> dict[str, Any]:
             "seconds_per_image_median": seconds[len(seconds) // 2] if seconds else None,
             "seconds_total": round(sum(seconds), 1),
         }
+    raw_shards = sorted(out.glob("raw-*.jsonl.gz"))
+    if raw_shards:
+        # Concatenated gzip members are one valid gzip stream.
+        (out / "raw.jsonl.gz").write_bytes(b"".join(p.read_bytes() for p in raw_shards))
     summary["hardware"] = env.hardware()
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
@@ -309,3 +318,14 @@ def read_labels(path: Path) -> dict[str, list[Instance]]:
             data = json.loads(line)
             labels[data["id"]] = [inst.from_json(o) for o in data["instances"]]
     return labels
+
+
+def read_raw(path: Path) -> dict[str, list[Detection]]:
+    """Read ``raw.jsonl.gz``: every image's raw detections."""
+    raw: dict[str, list[Detection]] = {}
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                data = json.loads(line)
+                raw[data["id"]] = [rules.from_json(d) for d in data["detections"]]
+    return raw

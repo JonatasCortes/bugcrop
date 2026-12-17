@@ -15,9 +15,10 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageOps
 
 from bugcrop_train import env
-from bugcrop_train.pilot import collect
+from bugcrop_train.pilot import collect, rules
 from bugcrop_train.pilot.render import overlay
-from bugcrop_train.pilot.teacher import SUBTRACTIVE, Teacher, combine
+from bugcrop_train.pilot.rules import SUBTRACTIVE, Detection, Rules
+from bugcrop_train.pilot.teacher import Teacher
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -55,7 +56,8 @@ def debug(out: Path, urls: list[str]) -> None:
             print(f"  {prompt:12} {kind:11} best {max(scores):.2f}  {counts}", flush=True)
         for threshold in THRESHOLDS:
             for subtract in (True, False):
-                kept = combine(found, threshold, subtract=subtract)
+                detections = [Detection(p, False, o) for p, o in found]
+                kept = rules.apply(detections, Rules(threshold=threshold, subtract=subtract))
                 name = f"t{round(threshold * 100)}{'' if subtract else '-nosub'}"
                 print(f"  {name:10} organisms: {len(kept)}", flush=True)
                 overlay(image, kept).save(out / f"{index}-{name}.jpg", quality=85)

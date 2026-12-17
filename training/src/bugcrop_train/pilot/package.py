@@ -28,7 +28,7 @@ def pack(root: Path, out: Path) -> None:
             (out / folder).mkdir(exist_ok=True)
             for path in (root / folder).iterdir():
                 # Shards are already merged into one file per kind.
-                if path.is_file() and not path.stem.split("-")[-1].isdigit():
+                if path.is_file() and not path.name.split(".")[0].split("-")[-1].isdigit():
                     shutil.copyfile(path, out / folder / path.name)
     with tarfile.open(out / ARCHIVE, "w") as archive:
         for record in read_records(root):

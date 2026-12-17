@@ -14,6 +14,8 @@ stages that need SAM 3 are then started from the editor: Save Version -> Save & 
 * ``pilot-smoke``: the whole pilot on a handful of images, to catch errors cheaply.
 * ``pilot``: public images labeled by SAM 3, Nano fine-tuned on them, outputs packaged
   for the review and the evaluation on the maintainer's machine.
+* ``teacher-raw``: SAM 3's raw detections on the reviewed reference images (from a private
+  dataset), to tune the teacher's rules against the review.
 * ``teacher-debug``: SAM 3's detections on ``DEBUG_IMAGES``, prompt by prompt, with
   overlays, to explain organisms the teacher misses.
 
@@ -21,10 +23,13 @@ Outputs go to /kaggle/working and are fetched with ``bugcrop-train kaggle output
 """
 
 import os
+import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -79,13 +84,13 @@ def benchmarks() -> None:
     cli("spike", "report", OUT, "--write", f"{OUT}/report.md")
 
 
-def label_on_both_gpus(minutes: str) -> int:
+def label_on_both_gpus(minutes: str, root: str = PILOT, *extra: str) -> int:
     """One SAM 3 process per GPU, each on half of the images."""
     processes: list[subprocess.Popen[bytes]] = []
     for gpu in ("0", "1"):
         env = {**os.environ, "CUDA_VISIBLE_DEVICES": gpu}
-        cmd = [sys.executable, "-m", "bugcrop_train", "pilot", "label", PILOT]
-        cmd += ["--shard", f"{gpu}/2", "--minutes", minutes]
+        cmd = [sys.executable, "-m", "bugcrop_train", "pilot", "label", root]
+        cmd += ["--shard", f"{gpu}/2", "--minutes", minutes, *extra]
         print("\n$", " ".join(cmd), f"(GPU {gpu})", flush=True)
         processes.append(subprocess.Popen(cmd, env=env))
     return max(p.wait() for p in processes)
@@ -105,6 +110,32 @@ def pilot(scale: str, label_minutes: str, epochs: str) -> None:
             print("step failed; packaging what exists", flush=True)
             break
     cli("pilot", "package", PILOT, PILOT_OUT)
+
+
+def teacher_raw() -> None:
+    """SAM 3's raw detections on the reviewed reference images, to tune the teacher's rules.
+
+    The images come from the private dataset ``bugcrop-pilot-reference`` (``images.jsonl``
+    and ``reference.tar`` of a pilot run), uploaded with ``bugcrop-train kaggle dataset``.
+    """
+    if not os.environ.get("HF_TOKEN"):
+        sys.exit("the teacher needs the HF_TOKEN secret (SAM 3)")
+    source = next(Path("/kaggle/input").glob("**/reference.tar"), None)
+    if source is None:
+        sys.exit("attach the bugcrop-pilot-reference dataset")
+    root = Path("/kaggle/tmp/reference")
+    root.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source.parent / "images.jsonl", root / "images.jsonl")
+    with tarfile.open(source) as archive:
+        archive.extractall(root, filter="data")
+    if label_on_both_gpus("120", str(root), "--split", "reference", "--no-probes"):
+        print("labeling failed; keeping what exists", flush=True)
+    cli("pilot", "merge", str(root))
+    out = Path("/kaggle/working/raw")
+    out.mkdir(parents=True, exist_ok=True)
+    for name in ("raw.jsonl.gz", "teacher.jsonl", "summary.json"):
+        if (root / "labels" / name).exists():
+            shutil.copyfile(root / "labels" / name, out / name)
 
 
 def load_secret(name: str, attempts: int = 5) -> None:
@@ -153,6 +184,8 @@ elif STAGE == "pilot-smoke":
     pilot(scale="0.05", label_minutes="15", epochs="1")
 elif STAGE == "pilot":
     pilot(scale="1.0", label_minutes="300", epochs="20")
+elif STAGE == "teacher-raw":
+    teacher_raw()
 elif STAGE == "teacher-debug":
     if not os.environ.get("HF_TOKEN"):
         sys.exit("the debug needs the HF_TOKEN secret (SAM 3 is the teacher)")
