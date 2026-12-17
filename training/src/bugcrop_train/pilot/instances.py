@@ -111,8 +111,9 @@ def subtract(instance: Instance, others: list[Instance], *, same: float = 0.5) -
     """Remove the pixels of ``others`` (pins, labels, scale bars) from ``instance``.
 
     An ``other`` covering more than ``same`` of the instance is the organism itself under
-    another name (a damselfly taken for a pin, say), so it is left alone: a real pin or
-    label only ever hides a small part of an organism.
+    another name (a damselfly taken for a pin, say), so it is left alone, and so is the
+    instance when all ``others`` together would remove more than ``same`` of it: a real pin
+    or label only ever hides a small part of an organism.
     """
     mask = instance.mask.copy()
     x0, y0, x1, y1 = instance.box
@@ -128,6 +129,8 @@ def subtract(instance: Instance, others: list[Instance], *, same: float = 0.5) -
         if hidden.sum() > same * instance.area:
             continue
         mask[iy0 - y0 : iy1 - y0, ix0 - x0 : ix1 - x0] &= ~hidden
+    if mask.sum() < (1 - same) * instance.area:
+        return instance  # several names together for the organism (pin, scale bar...)
     return from_mask(mask, instance.score, x0, y0)
 
 

@@ -46,8 +46,10 @@ torchrun --standalone --nproc_per_node=2 -m bugcrop_train spike train --sizes al
 
 3. For the SAM 3 benchmark, accept the model license at
    <https://huggingface.co/facebook/sam3>, then open the notebook on Kaggle once, add a
-   secret named `HF_TOKEN` (Add-ons → Secrets) with a Hugging Face read token, and push
-   again. Kaggle has no API to attach secrets.
+   secret named `HF_TOKEN` (Add-ons → Secrets) with a Hugging Face read token. Kaggle has
+   no API to attach secrets, and runs started by a push do not receive them (the secrets
+   service answers 400): push to set the stage, then start the run from the editor with
+   Save Version → Save & Run All.
 4. Follow the run and download the results:
 
    ```bash
@@ -59,8 +61,9 @@ The launcher installs `bugcrop-train` from the branch named in `training/kaggle/
 (`REF`), so push your changes to GitHub before pushing the launcher.
 
 The launcher runs one stage per push, chosen with `--stage` (default `benchmarks`):
-`benchmarks`, `pilot-smoke` or `pilot`. All stages share one notebook, so the `HF_TOKEN`
-secret is attached once.
+`benchmarks`, `pilot-smoke`, `pilot` or `teacher-debug` (SAM 3's detections on a few
+images, prompt by prompt, with overlays in the output). All stages share one notebook, so
+the `HF_TOKEN` secret is attached once.
 
 ## Pilot: how small a model is good enough (phase F1)
 
@@ -79,7 +82,8 @@ myriapods, snails, worms, larvae) and negatives (herbarium sheets, plants, fungi
 | `pilot review OUT` | your machine | Opens the review in the browser: click wrong masks, accept or exclude images (~20–30 min) |
 | `pilot eval OUT` | your machine | Scores Nano (plain, tiled, tiled + refined) and SAM 3 at low resolution against the reviewed reference; writes `report.md` and worst-case examples |
 
-On Kaggle the first four steps and the packaging run with one push:
+On Kaggle the first four steps and the packaging run in one stage (each push followed by
+Save Version in the editor, for the secret):
 
 ```bash
 uv run bugcrop-train kaggle push training/kaggle/spike --user <kaggle-user> --stage pilot-smoke  # ~15 min, catches errors

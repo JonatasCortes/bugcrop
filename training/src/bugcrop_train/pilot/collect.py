@@ -96,7 +96,18 @@ def scenarios(sticky_root: Path) -> tuple[Scenario, ...]:
                 Part(15, 50, commons("trap", "Moth traps", "Light traps")),
             ),
         ),
-        Scenario("lab", 1024, (Part(40, 450, gbif("lab", datasetKey=sources.IBOL)),)),
+        Scenario(
+            "lab",
+            1024,
+            # iBOL also photographs algae, fungi, plants and vertebrates.
+            (
+                Part(
+                    40,
+                    450,
+                    gbif("lab", taxa=("Arthropoda:phylum", "Gastropoda"), datasetKey=sources.IBOL),
+                ),
+            ),
+        ),
         Scenario(
             "other",
             1024,
@@ -166,7 +177,8 @@ def _retry_after(error: OSError, attempt: int) -> float | None:
     return 2.0 ** (attempt + 2) * random.uniform(0.5, 1.5)  # rate limits, timeouts
 
 
-def _read(url: str, attempts: int = 4) -> bytes:
+def read(url: str, attempts: int = 4) -> bytes:
+    """Return the bytes at ``url`` (or a local path), retrying rate limits and timeouts."""
     if not url.startswith(("http://", "https://")):
         return Path(url).read_bytes()
     # The scheme is checked above: only http(s) reaches urllib.
@@ -206,7 +218,7 @@ def _reason(error: Exception) -> str:
 
 def _download(candidate: Candidate, out: Path, max_side: int) -> tuple[Candidate, Any]:
     try:
-        data = _read(candidate.url)
+        data = read(candidate.url)
         size = store(data, out / "images" / f"{candidate.id}.jpg", max_side)
     except Exception as error:  # any broken URL or image just skips the candidate
         return candidate, error

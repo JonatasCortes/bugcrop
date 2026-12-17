@@ -115,6 +115,10 @@ def _pilot(args: argparse.Namespace) -> None:
     elif args.step == "review":
         package.unpack(args.root)
         review.serve(args.root, port=args.port)
+    elif args.step == "debug":
+        from bugcrop_train.pilot import debug
+
+        debug.debug(args.root, args.urls)
     else:
         package.unpack(args.root)
         print(evaluate.evaluate(args.root, provider=args.provider, examples=args.examples))
@@ -151,6 +155,10 @@ def _pilot_parser(commands: Any) -> None:
     step = steps.add_parser("review", help="review the reference labels in the browser")
     step.add_argument("root", **root)
     step.add_argument("--port", type=int, default=8765)
+
+    step = steps.add_parser("debug", help="explain the teacher's detections, prompt by prompt")
+    step.add_argument("root", type=Path, help="folder for the overlays")
+    step.add_argument("urls", nargs="+", help="image URLs or paths")
 
     step = steps.add_parser("eval", help="score the model variants against the reference")
     step.add_argument("root", **root)

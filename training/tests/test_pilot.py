@@ -10,8 +10,8 @@ import pytest
 from PIL import Image
 
 from bugcrop_train import kaggle_cli
+from bugcrop_train.pilot import debug, package, teacher, train
 from bugcrop_train.pilot import instances as inst
-from bugcrop_train.pilot import package, train
 from bugcrop_train.pilot.collect import Record, read_records, write_records
 from bugcrop_train.pilot.evaluate import Tally, greedy, iou_matrix, reference
 from bugcrop_train.pilot.instances import Instance
@@ -91,6 +91,55 @@ def test_subtract_keeps_organism_named_as_pin() -> None:
     kept = inst.subtract(damselfly, [same_shape])
     assert kept is not None
     assert (kept.box, kept.area) == (damselfly.box, damselfly.area)
+
+
+def test_subtract_keeps_organism_named_by_several_parts() -> None:
+    insect = square(0, 0, 10)
+    head = Instance((0, 0, 4, 10), 0.9, np.ones((10, 4), dtype=bool))  # 40% each,
+    tail = Instance((5, 0, 10, 10), 0.9, np.ones((10, 5), dtype=bool))  # 90% together
+    kept = inst.subtract(insect, [head, tail])
+    assert kept is not None
+    assert kept.area == insect.area
+
+
+def test_combine_thresholds_merges_and_subtracts() -> None:
+    found = [
+        ("insect", square(0, 0, 20, 0.8)),
+        ("larva", square(1, 1, 20, 0.6)),  # the same organism again
+        ("spider", square(50, 50, 20, 0.4)),  # below the default threshold
+        ("pin", Instance((0, 0, 2, 20), 0.9, np.ones((20, 2), dtype=bool))),
+    ]
+    kept = teacher.combine(found)
+    assert [o.area for o in kept] == [400 - 40]
+    assert len(teacher.combine(found, 0.3)) == 2
+    assert teacher.combine(found, subtract=False)[0].area == 400
+
+
+def test_debug_reports_and_draws(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class FakeTeacher:
+        def __init__(self, device: str) -> None:
+            pass
+
+        def detect(self, image: Image.Image, threshold: float) -> list[tuple[str, Instance]]:
+            return [("insect", square(10, 10, 30, 0.45)), ("pin", square(10, 10, 30, 0.7))]
+
+    source = tmp_path / "in.jpg"
+    Image.new("RGB", (200, 100), "white").save(source)
+    monkeypatch.setattr(debug, "Teacher", FakeTeacher)
+    debug.debug(tmp_path / "out", [str(source)])
+    printed = capsys.readouterr().out
+    assert "insect       organism    best 0.45  >=0.3:   1 >=0.5:   0" in printed
+    assert "t30        organisms: 1" in printed  # the pin is the insect itself
+    assert "t50        organisms: 0" in printed
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [
+        "0-subtractive.jpg",
+        "0-t30-nosub.jpg",
+        "0-t30.jpg",
+        "0-t50-nosub.jpg",
+        "0-t50.jpg",
+    ]
 
 
 def test_tiles_cover_image_with_overlap() -> None:

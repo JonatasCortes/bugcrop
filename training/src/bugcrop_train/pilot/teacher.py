@@ -93,38 +93,43 @@ class Teacher:
                 )
                 self.texts.append((prompt, features, tokens))
 
-    def segment(self, image: Image.Image, prompts: tuple[str, ...] | None = None) -> list[Instance]:
-        """Organism instances in ``image``, in its pixel coordinates.
+    def detect(
+        self,
+        image: Image.Image,
+        prompts: tuple[str, ...] | None = None,
+        threshold: float = THRESHOLD,
+    ) -> list[tuple[str, Instance]]:
+        """Every prompt's raw detections scoring at least ``threshold``, by prompt.
 
         ``prompts`` limits the pass to those prompts; all of them by default.
         """
         import torch
 
+        found: list[tuple[str, Instance]] = []
         with torch.inference_mode():
             inputs = self.processor(images=image, return_tensors="pt").to(self.device)
             vision = self.model.get_vision_features(
                 pixel_values=inputs["pixel_values"].to(self.dtype)
             )
             sizes = inputs["original_sizes"].tolist()
-            organisms: list[Instance] = []
-            subtractive: list[Instance] = []
             for prompt, features, tokens in self.texts:
                 if prompts is not None and prompt not in prompts:
                     continue
                 out = self._forward(vision, features, tokens)
                 result = self.processor.post_process_instance_segmentation(
-                    out, threshold=THRESHOLD, mask_threshold=0.5, target_sizes=sizes
+                    out, threshold=threshold, mask_threshold=0.5, target_sizes=sizes
                 )[0]
                 masks = result["masks"].bool().cpu().numpy()
                 scores = result["scores"].float().cpu().numpy()
-                target = subtractive if prompt in SUBTRACTIVE else organisms
-                for m, s in zip(masks, scores, strict=True):
-                    found = inst.from_mask(m, float(s))
-                    if found is not None:
-                        target.append(found)
-        merged = inst.suppress(organisms)
-        cleaned = (inst.subtract(o, subtractive) for o in merged)
-        return [o for o in cleaned if o is not None and o.area >= MIN_AREA]
+                for m, score in zip(masks, scores, strict=True):
+                    instance = inst.from_mask(m, float(score))
+                    if instance is not None:
+                        found.append((prompt, instance))
+        return found
+
+    def segment(self, image: Image.Image, prompts: tuple[str, ...] | None = None) -> list[Instance]:
+        """Organism instances in ``image``, in its pixel coordinates."""
+        return combine(self.detect(image, prompts))
 
     def _forward(self, vision: Any, features: Any, tokens: Any) -> Any:
         if self.shared_text:
@@ -170,6 +175,18 @@ class Teacher:
             if scaled is not None:
                 found.append(scaled)
         return found
+
+
+def combine(
+    found: list[tuple[str, Instance]], threshold: float = THRESHOLD, *, subtract: bool = True
+) -> list[Instance]:
+    """Merge the organism detections of all prompts, then cut pins and labels out of them."""
+    organisms = [o for p, o in found if p not in SUBTRACTIVE and o.score >= threshold]
+    subtractive = [o for p, o in found if p in SUBTRACTIVE and o.score >= threshold]
+    merged = inst.suppress(organisms)
+    if subtract:
+        merged = [c for c in (inst.subtract(o, subtractive) for o in merged) if c is not None]
+    return [o for o in merged if o.area >= MIN_AREA]
 
 
 def _done(path: Path) -> set[str]:

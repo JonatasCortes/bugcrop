@@ -7,10 +7,15 @@ Add-ons -> Secrets -> ``HF_TOKEN``, a Hugging Face token with access to
 
     bugcrop-train kaggle push training/kaggle/spike --stage pilot
 
+Runs started by the push do not receive the secret (the secrets service answers 400), so
+stages that need SAM 3 are then started from the editor: Save Version -> Save & Run All.
+
 * ``benchmarks``: training throughput per size, SAM 3 throughput, CPU inference latency.
 * ``pilot-smoke``: the whole pilot on a handful of images, to catch errors cheaply.
 * ``pilot``: public images labeled by SAM 3, Nano fine-tuned on them, outputs packaged
   for the review and the evaluation on the maintainer's machine.
+* ``teacher-debug``: SAM 3's detections on ``DEBUG_IMAGES``, prompt by prompt, with
+  overlays, to explain organisms the teacher misses.
 
 Outputs go to /kaggle/working and are fetched with ``bugcrop-train kaggle output``.
 """
@@ -31,6 +36,13 @@ STAGE = "benchmarks"
 OUT = "/kaggle/working/spike"
 PILOT = "/kaggle/tmp/pilot"  # scratch: thousands of files, not kept
 PILOT_OUT = "/kaggle/working/pilot"
+# Field photos where the teacher found nothing (two damselflies), then two it got right.
+DEBUG_IMAGES = (
+    "https://inaturalist-open-data.s3.amazonaws.com/photos/610415407/large.jpg",
+    "https://inaturalist-open-data.s3.amazonaws.com/photos/608319340/large.jpg",
+    "https://inaturalist-open-data.s3.amazonaws.com/photos/454135927/large.jpeg",
+    "https://inaturalist-open-data.s3.amazonaws.com/photos/456561013/large.jpeg",
+)
 
 
 def sh(*cmd: str, env: dict[str, str] | None = None) -> int:
@@ -132,5 +144,9 @@ elif STAGE == "pilot-smoke":
     pilot(scale="0.05", label_minutes="15", epochs="1")
 elif STAGE == "pilot":
     pilot(scale="1.0", label_minutes="240", epochs="20")
+elif STAGE == "teacher-debug":
+    if not os.environ.get("HF_TOKEN"):
+        sys.exit("the debug needs the HF_TOKEN secret (SAM 3 is the teacher)")
+    sys.exit(cli("pilot", "debug", "/kaggle/working/debug", *DEBUG_IMAGES))
 else:
     sys.exit(f"unknown stage {STAGE!r}")

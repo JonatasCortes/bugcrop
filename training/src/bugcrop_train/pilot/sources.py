@@ -66,8 +66,14 @@ def get_json(url: str, params: dict[str, Any], retries: int = 3) -> Any:
 
 
 def gbif_taxon(name: str) -> int:
-    """Resolve a scientific name to its GBIF backbone key (exact matches only)."""
-    data = get_json(f"{GBIF}/species/match", {"name": name, "strict": "true"})
+    """Resolve a scientific name to its GBIF backbone key (exact matches only).
+
+    ``name`` may carry its rank after a colon (``"Arthropoda:phylum"``): GBIF only matches
+    some higher taxa exactly when told their rank.
+    """
+    name, _, rank = name.partition(":")
+    query = {"name": name, "strict": "true"} | ({"rank": rank.upper()} if rank else {})
+    data = get_json(f"{GBIF}/species/match", query)
     if data.get("matchType") != "EXACT":
         raise ValueError(f"GBIF has no exact match for {name!r}: {data.get('matchType')}")
     return int(data["usageKey"])
