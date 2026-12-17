@@ -152,7 +152,7 @@ if STAGE == "benchmarks":
 elif STAGE == "pilot-smoke":
     pilot(scale="0.05", label_minutes="15", epochs="1")
 elif STAGE == "pilot":
-    pilot(scale="1.0", label_minutes="240", epochs="20")
+    pilot(scale="1.0", label_minutes="300", epochs="20")
 elif STAGE == "teacher-debug":
     if not os.environ.get("HF_TOKEN"):
         sys.exit("the debug needs the HF_TOKEN secret (SAM 3 is the teacher)")
