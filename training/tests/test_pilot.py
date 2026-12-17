@@ -307,7 +307,8 @@ class FakeSession:
 
     def __init__(self) -> None:
         self.dets = np.array([[[0.5, 0.5, 0.25, 0.25], [0.1, 0.1, 0.1, 0.1]]], dtype=np.float32)
-        self.logits = np.array([[[-9.0, 4.0], [-9.0, -6.0]]], dtype=np.float32)
+        # Column 0 is the organism class, as rfdetr exports it; column 1 stays unused.
+        self.logits = np.array([[[4.0, -9.0], [-6.0, -9.0]]], dtype=np.float32)
         masks = np.full((1, 2, 78, 78), -5.0, dtype=np.float32)
         masks[0, 0, 30:48, 30:48] = 5.0
         self.masks = masks

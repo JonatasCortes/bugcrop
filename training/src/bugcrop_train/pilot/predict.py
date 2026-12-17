@@ -105,8 +105,9 @@ class Model:
         pixels = np.asarray(image.resize((self.side, self.side), Image.Resampling.BILINEAR))
         x = ((pixels.astype(np.float32) / 255 - MEAN) / STD).transpose(2, 0, 1)[None]
         dets, logits, masks = self.session.run(None, {self.input: np.ascontiguousarray(x)})
-        classes = logits[0, :, 1:] if logits.shape[-1] > 1 else logits[0]
-        scores = _sigmoid(classes.max(axis=-1).astype(np.float32))
+        # rfdetr numbers the classes from 0: our one class is column 0 and the extra column
+        # stays near zero, so the best column is the organism score.
+        scores = _sigmoid(logits[0].max(axis=-1).astype(np.float32))
         found: list[Instance] = []
         for q in np.flatnonzero(scores >= MIN_SCORE):
             cx, cy, bw, bh = (float(v) for v in dets[0, q])
