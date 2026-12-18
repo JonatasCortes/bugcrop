@@ -116,18 +116,26 @@ def teacher_raw() -> None:
     """SAM 3's raw detections on the reviewed reference images, to tune the teacher's rules.
 
     The images come from the private dataset ``bugcrop-pilot-reference`` (``images.jsonl``
-    and ``reference.tar`` of a pilot run), uploaded with ``bugcrop-train kaggle dataset``.
+    and ``reference.tar`` of a pilot run, which Kaggle unpacks), uploaded with
+    ``bugcrop-train kaggle dataset``.
     """
     if not os.environ.get("HF_TOKEN"):
         sys.exit("the teacher needs the HF_TOKEN secret (SAM 3)")
-    source = next(Path("/kaggle/input").glob("**/reference.tar"), None)
-    if source is None:
+    pattern = "**/bugcrop-pilot-reference/**/images.jsonl"
+    records = next(Path("/kaggle/input").glob(pattern), None)
+    if records is None:
         sys.exit("attach the bugcrop-pilot-reference dataset")
     root = Path("/kaggle/tmp/reference")
     root.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source.parent / "images.jsonl", root / "images.jsonl")
-    with tarfile.open(source) as archive:
-        archive.extractall(root, filter="data")
+    shutil.copyfile(records, root / "images.jsonl")
+    # Kaggle unpacks archives on upload: the images arrive as a folder, not as the tar.
+    archive = next(records.parent.glob("**/reference.tar"), None)
+    if archive is not None:
+        with tarfile.open(archive) as tar:
+            tar.extractall(root, filter="data")
+    else:
+        images = next(p for p in records.parent.glob("**/images") if p.is_dir())
+        (root / "images").symlink_to(images, target_is_directory=True)
     if label_on_both_gpus("120", str(root), "--split", "reference", "--no-probes"):
         print("labeling failed; keeping what exists", flush=True)
     cli("pilot", "merge", str(root))
