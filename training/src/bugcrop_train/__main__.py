@@ -102,6 +102,8 @@ def _pilot(args: argparse.Namespace) -> None:
 
     if args.step == "collect":
         collect.collect(args.root, scale=args.scale, seed=args.seed)
+    elif args.step == "fetch":
+        collect.fetch(args.root, args.records, split=args.split)
     elif args.step == "label":
         index, total = (int(v) for v in args.shard.split("/"))
         teacher.run(
@@ -115,7 +117,13 @@ def _pilot(args: argparse.Namespace) -> None:
     elif args.step == "merge":
         print(json.dumps(teacher.merge(args.root), indent=2))
     elif args.step == "train":
-        onnx = train.train(args.root, size=args.size, epochs=args.epochs, batch=args.batch)
+        onnx = train.train(
+            args.root,
+            size=args.size,
+            epochs=args.epochs or train.MAX_EPOCHS,
+            batch=args.batch,
+            minutes=args.minutes,
+        )
         if onnx is not None:
             print(f"[train] exported {onnx}", flush=True)
     elif args.step == "package":
@@ -148,6 +156,11 @@ def _pilot_parser(commands: Any) -> None:
     step.add_argument("--scale", type=float, default=1.0, help="multiply every quota")
     step.add_argument("--seed", type=int, default=0)
 
+    step = steps.add_parser("fetch", help="download again the images of an earlier run")
+    step.add_argument("root", **root)
+    step.add_argument("records", type=Path, help="that run's images.jsonl")
+    step.add_argument("--split", choices=["reference", "train"], help="only this split")
+
     step = steps.add_parser("label", help="label the images with SAM 3 (one shard per GPU)")
     step.add_argument("root", **root)
     step.add_argument("--shard", default="0/1", help="this process's shard, e.g. 1/2")
@@ -163,8 +176,11 @@ def _pilot_parser(commands: Any) -> None:
     step = steps.add_parser("train", help="fine-tune RF-DETR-Seg on the labels, export ONNX")
     step.add_argument("root", **root)
     step.add_argument("--size", default="nano")
-    step.add_argument("--epochs", type=int, default=20)
+    step.add_argument(
+        "--epochs", type=int, default=None, help="ceiling (default 80); stops on a plateau"
+    )
     step.add_argument("--batch", type=int, default=8, help="per GPU")
+    step.add_argument("--minutes", type=float, default=None, help="time budget, export included")
 
     step = steps.add_parser("package", help="copy what review and evaluation need")
     step.add_argument("root", **root)

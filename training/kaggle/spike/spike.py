@@ -14,6 +14,9 @@ stages that need SAM 3 are then started from the editor: Save Version -> Save & 
 * ``pilot-smoke``: the whole pilot on a handful of images, to catch errors cheaply.
 * ``pilot``: public images labeled by SAM 3, Nano fine-tuned on them, outputs packaged
   for the review and the evaluation on the maintainer's machine.
+* ``retrain``: the pilot again on the same training images (downloaded again from the
+  private dataset's ``all-images.jsonl``), labeled with the rules chosen against the review,
+  and Nano trained until the validation AP stops improving.
 * ``teacher-raw``: SAM 3's raw detections on the reviewed reference images (from a private
   dataset), to tune the teacher's rules against the review.
 * ``teacher-debug``: SAM 3's detections on ``DEBUG_IMAGES``, prompt by prompt, with
@@ -41,6 +44,9 @@ STAGE = "benchmarks"
 OUT = "/kaggle/working/spike"
 PILOT = "/kaggle/tmp/pilot"  # scratch: thousands of files, not kept
 PILOT_OUT = "/kaggle/working/pilot"
+START = time.monotonic()
+# Kaggle ends a session at 12 h; what is left after this goes to packaging the outputs.
+SESSION_MINUTES = 690
 # iNaturalist photos: two damselflies "insect" scored too low, a harvestman, a mosquito, a
 # stick insect, a crane fly and a mantis (thin or unusual), then two the teacher got right.
 DEBUG_IMAGES = tuple(
@@ -112,6 +118,41 @@ def pilot(scale: str, label_minutes: str, epochs: str) -> None:
     cli("pilot", "package", PILOT, PILOT_OUT)
 
 
+def minutes_left(keep: float = 10) -> str:
+    """Session minutes left, minus ``keep`` for the steps that must still run after."""
+    return str(round(SESSION_MINUTES - (time.monotonic() - START) / 60 - keep))
+
+
+def reference_dataset(name: str) -> Path:
+    """Return ``name`` from the private dataset ``bugcrop-pilot-reference``."""
+    found = next(Path("/kaggle/input").glob(f"**/bugcrop-pilot-reference/**/{name}"), None)
+    if found is None:
+        sys.exit(f"attach the bugcrop-pilot-reference dataset (needs {name})")
+    return found
+
+
+def retrain(label_minutes: str) -> None:
+    """Relabel the first pilot's training images with the tuned rules and train to a plateau.
+
+    The reviewed reference stays out: only the ``train`` split is downloaded, and the
+    evaluation runs on the maintainer's machine against the frozen reference.
+    """
+    if not os.environ.get("HF_TOKEN"):
+        sys.exit("relabeling needs the HF_TOKEN secret (SAM 3 is the teacher)")
+    records = reference_dataset("all-images.jsonl")
+    steps: list[Callable[[], int]] = [
+        lambda: cli("pilot", "fetch", PILOT, str(records), "--split", "train"),
+        lambda: label_on_both_gpus(label_minutes, PILOT, "--split", "train", "--no-probes"),
+        lambda: cli("pilot", "merge", PILOT),
+        lambda: torchrun("pilot", "train", PILOT, "--minutes", minutes_left()),
+    ]
+    for step in steps:
+        if step():
+            print("step failed; packaging what exists", flush=True)
+            break
+    cli("pilot", "package", PILOT, PILOT_OUT)
+
+
 def teacher_raw() -> None:
     """SAM 3's raw detections on the reviewed reference images, to tune the teacher's rules.
 
@@ -121,10 +162,7 @@ def teacher_raw() -> None:
     """
     if not os.environ.get("HF_TOKEN"):
         sys.exit("the teacher needs the HF_TOKEN secret (SAM 3)")
-    pattern = "**/bugcrop-pilot-reference/**/images.jsonl"
-    records = next(Path("/kaggle/input").glob(pattern), None)
-    if records is None:
-        sys.exit("attach the bugcrop-pilot-reference dataset")
+    records = reference_dataset("images.jsonl")
     root = Path("/kaggle/tmp/reference")
     root.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(records, root / "images.jsonl")
@@ -192,6 +230,8 @@ elif STAGE == "pilot-smoke":
     pilot(scale="0.05", label_minutes="15", epochs="1")
 elif STAGE == "pilot":
     pilot(scale="1.0", label_minutes="300", epochs="20")
+elif STAGE == "retrain":
+    retrain(label_minutes="240")
 elif STAGE == "teacher-raw":
     teacher_raw()
 elif STAGE == "teacher-debug":

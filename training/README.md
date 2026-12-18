@@ -61,7 +61,7 @@ The launcher installs `bugcrop-train` from the branch named in `training/kaggle/
 (`REF`), so push your changes to GitHub before pushing the launcher.
 
 The launcher runs one stage per push, chosen with `--stage` (default `benchmarks`):
-`benchmarks`, `pilot-smoke`, `pilot` or `teacher-debug` (SAM 3's detections on a few
+`benchmarks`, `pilot-smoke`, `pilot`, `retrain`, `teacher-raw` or `teacher-debug` (SAM 3's detections on a few
 images, prompt by prompt, with overlays in the output). All stages share one notebook, so
 the `HF_TOKEN` secret is attached once.
 
@@ -113,3 +113,24 @@ uv run bugcrop-train kaggle push training/kaggle/spike --user <kaggle-user> --st
 uv run bugcrop-train kaggle output training/kaggle/spike --user <kaggle-user> --dest runs/raw
 uv run bugcrop-train pilot tune runs/pilot/pilot runs/raw/raw/raw.jsonl.gz
 ```
+
+### Retraining with the tuned rules
+
+`pilot train` stops on its own: the learning rate drops tenfold after 3 epochs without
+progress in validation mask AP, and training stops after 10, after 80 epochs, or when the
+time budget (`--minutes`) runs out, keeping the best checkpoint. Negative images train with
+no organism at all.
+
+The `retrain` stage downloads the first pilot's training images again (same images, same
+splits, so the reviewed reference stays out), labels them with the tuned rules and trains:
+
+```bash
+cp runs/pilot/pilot/images.jsonl runs/bugcrop-pilot-reference/all-images.jsonl
+uv run bugcrop-train kaggle dataset runs/bugcrop-pilot-reference --user <kaggle-user>  # new version
+uv run bugcrop-train kaggle push training/kaggle/spike --user <kaggle-user> --stage retrain
+# then Save Version in the editor (up to ~11.5 h of GPU); when it ends:
+uv run bugcrop-train kaggle output training/kaggle/spike --user <kaggle-user> --dest runs/retrain
+```
+
+The evaluation runs on the frozen reference: copy `runs/retrain/pilot/model/` into a copy of
+the first pilot's folder and run `pilot eval` there.

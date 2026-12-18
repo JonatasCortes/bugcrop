@@ -19,7 +19,7 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import repeat
 from pathlib import Path
 from typing import Any
@@ -277,6 +277,40 @@ def collect(out: Path, scale: float = 1.0, seed: int = 0, workers: int = 16) -> 
     records = _dedupe(records)
     write_records(out, records)
     print(f"[collect] {len(records)} images, {failures} failed downloads", flush=True)
+    return records
+
+
+def fetch(
+    out: Path, records_path: Path, split: str | None = None, workers: int = 16
+) -> list[Record]:
+    """Download again the images of an earlier run's ``records_path`` into ``out``.
+
+    Same images, same splits and leakage groups, so a new run never trains on the reviewed
+    reference. Images that can no longer be downloaded are left out, and counted.
+    """
+    sticky_root = next(Path("/kaggle/input").glob("**/stickytraps"), Path("/nonexistent"))
+    max_side = {s.name: s.max_side for s in scenarios(sticky_root)}
+    text = records_path.read_text(encoding="utf-8")
+    wanted = [Record(**json.loads(line)) for line in text.splitlines() if line]
+    wanted = [r for r in wanted if split is None or r.split == split]
+
+    def download(record: Record) -> Record | Exception:
+        try:
+            width, height = store(read(record.url), out / record.file, max_side[record.scenario])
+        except Exception as error:  # a vanished image is skipped, like in collect
+            return error
+        return replace(record, width=width, height=height)
+
+    with ThreadPoolExecutor(workers) as pool:
+        results = list(pool.map(download, wanted))
+    records = [r for r in results if isinstance(r, Record)]
+    reasons = Counter(_reason(r) for r in results if isinstance(r, Exception))
+    write_records(out, records)
+    print(
+        f"[fetch] {len(records)}/{len(wanted)} images"
+        + (f"; failed: {dict(reasons.most_common())}" if reasons else ""),
+        flush=True,
+    )
     return records
 
 

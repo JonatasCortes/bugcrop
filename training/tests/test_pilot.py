@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import io
 import json
-from dataclasses import asdict
+import sys
+import types
+from dataclasses import asdict, replace
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -12,7 +15,7 @@ from PIL import Image
 from bugcrop_train import kaggle_cli
 from bugcrop_train.pilot import debug, package, rules, teacher, train
 from bugcrop_train.pilot import instances as inst
-from bugcrop_train.pilot.collect import Record, read_records, write_records
+from bugcrop_train.pilot.collect import Record, fetch, read_records, write_records
 from bugcrop_train.pilot.evaluate import Tally, freeze, greedy, iou_matrix, reference
 from bugcrop_train.pilot.instances import Instance
 from bugcrop_train.pilot.predict import Model
@@ -330,6 +333,73 @@ def test_review_session_hit_and_decide(tmp_path: Path) -> None:
     records, truth, _ = reference(tmp_path)
     assert [r.id for r in records] == ["img0"]
     assert len(truth["img0"]) == 1
+
+
+def test_fetch_keeps_splits_and_skips_vanished_images(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    Image.new("RGB", (1500, 900)).save(source / "big.jpg")
+    old = tmp_path / "old"
+    old.mkdir()
+    base = make_run(old)[0]
+
+    def record(rid: str, split: str, url: str) -> Record:
+        return replace(base, id=rid, split=split, url=str(source / url), file=f"images/{rid}.jpg")
+
+    wanted = [
+        record("big", "train", "big.jpg"),
+        record("gone", "train", "gone.jpg"),
+        record("ref", "reference", "big.jpg"),
+    ]
+    write_records(old, wanted)
+    new = tmp_path / "new"
+    records = fetch(new, old / "images.jsonl", split="train")
+    assert [r.id for r in records] == ["big"]
+    assert (records[0].width, records[0].height) == (1024, 614)  # the field scenario's size
+    assert read_records(new) == records
+    assert not (new / "images" / "ref.jpg").exists()
+
+
+def test_negatives_train_without_organisms(tmp_path: Path) -> None:
+    records = make_run(tmp_path)
+    records = [
+        replace(r, split="train", scenario="negative" if i else "field")
+        for i, r in enumerate(records)
+    ]
+    write_records(tmp_path, records)
+    dataset = tmp_path / "dataset"
+    for name in ("train", "valid"):
+        (dataset / name).mkdir(parents=True)
+    counts = train.build(tmp_path, dataset)
+    assert counts["train_images"] + counts["valid_images"] == 3
+    assert counts["train_instances"] + counts["valid_instances"] == 2  # the field image only
+
+
+def test_training_converges_and_respects_the_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    options = train.convergence()
+    assert options["early_stopping"]
+    assert options["lr_scheduler_monitor"] == train.MONITOR
+    assert options["lr_scheduler_kwargs"]["mode"] == "max"
+
+    calls: list[dict[str, Any]] = []
+
+    class Training(types.ModuleType):
+        @staticmethod
+        def build_trainer(*args: Any, **kwargs: Any) -> None:
+            calls.append(kwargs)
+
+    class Package(types.ModuleType):
+        training = Training("rfdetr.training")
+
+    monkeypatch.setitem(sys.modules, "rfdetr", Package("rfdetr"))
+    monkeypatch.setitem(sys.modules, "rfdetr.training", Package.training)
+    original = Package.training.build_trainer
+    with train.time_limit(30):
+        Package.training.build_trainer("config", devices=2)
+    with train.time_limit(None):
+        Package.training.build_trainer("config")
+    assert calls == [{"max_time": timedelta(minutes=30), "devices": 2}, {}]
+    assert Package.training.build_trainer is original
 
 
 def test_pack_and_unpack(tmp_path: Path) -> None:
