@@ -187,7 +187,7 @@ class Teacher:
         small = image.resize((side, side), Image.Resampling.BILINEAR)
         found: list[Instance] = []
         detected = [Detection(p, False, o) for p, o in self.detect(small)]
-        for o in rules.apply(detected):
+        for o in rules.apply(detected, size=small.size):
             full = Image.fromarray(o.full(side, side)).resize(
                 (width, height), Image.Resampling.NEAREST
             )
@@ -259,7 +259,7 @@ def run(
             image = source.convert("RGB")
         t = time.perf_counter()
         raw = teacher.detections(image)
-        found = rules.apply(raw)
+        found = rules.apply(raw, size=image.size)
         seconds = time.perf_counter() - t
         with gzip.open(raw_path, "at", encoding="utf-8") as handle:
             line = {"id": record.id, "detections": [rules.to_json(d) for d in raw]}

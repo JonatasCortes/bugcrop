@@ -26,27 +26,35 @@ if TYPE_CHECKING:
     from bugcrop_train.pilot.instances import Instance
 
 MATCH = 0.5
-# Prompts with simple shapes that also fit debris, pebbles, seeds and fungi.
-VAGUE = frozenset(
-    {"larva", "pupa", "caterpillar", "earthworm", "leech", "flatworm", "slug", "snail shell"}
-)
 
 
 @dataclass
 class Score:
     accepted: int = 0
     kept: int = 0
-    wrong: int = 0
+    wrong: int = 0  # wrong masks inside the photo
     survived: int = 0
+    edge: int = 0  # wrong masks touching the border: mostly specimens the photo cuts off
+    edge_survived: int = 0
     unseen: int = 0
+
+    def add(self, other: Score) -> None:
+        for key in vars(self):
+            setattr(self, key, getattr(self, key) + getattr(other, key))
 
     def row(self) -> str:
         found = 100 * self.kept / self.accepted if self.accepted else 0.0
         left = 100 * self.survived / self.wrong if self.wrong else 0.0
         return (
             f"accepted kept {self.kept:4}/{self.accepted:<4} ({found:5.1f}%)  "
-            f"wrong left {self.survived:3}/{self.wrong:<3} ({left:5.1f}%)  unseen {self.unseen:4}"
+            f"wrong left {self.survived:3}/{self.wrong:<3} ({left:5.1f}%)  "
+            f"at the border {self.edge_survived:3}/{self.edge:<3}  unseen {self.unseen:4}"
         )
+
+
+def _on_border(o: Instance, width: int, height: int) -> bool:
+    x0, y0, x1, y1 = o.box
+    return x0 <= 1 or y0 <= 1 or x1 >= width - 1 or y1 >= height - 1
 
 
 def _matched(found: list[Instance], truth: list[Instance]) -> set[int]:
@@ -59,27 +67,23 @@ def _matched(found: list[Instance], truth: list[Instance]) -> set[int]:
 
 def candidates() -> dict[str, Rules]:
     base = Rules()
-    grid = {
-        "base (as labeled)": base,
-        "vague 0.7": replace(base, vague=VAGUE, vague_threshold=0.7),
-        "vague 0.8": replace(base, vague=VAGUE, vague_threshold=0.8),
+    return {
+        "base (the first labels)": base,
+        "vague 0.8": replace(base, vague=rules.VAGUE, vague_threshold=0.8),
         "agree 2": replace(base, agree=2),
-        "agree 3": replace(base, agree=3),
-        "parts 0.5": replace(base, parts=0.5),
-        "parts 0.8": replace(base, parts=0.8),
         "threshold 0.6": replace(base, threshold=0.6),
+        "parts 0.5": replace(base, parts=0.5),
+        "holes 0.02": replace(base, holes=0.02),
+        "default": rules.DEFAULT,
+        "default + threshold 0.55": replace(rules.DEFAULT, threshold=0.55),
     }
-    grid["agree 2 + parts 0.5"] = replace(base, agree=2, parts=0.5)
-    grid["agree 2 + parts 0.5 + vague 0.7"] = replace(
-        base, agree=2, parts=0.5, vague=VAGUE, vague_threshold=0.7
-    )
-    return grid
 
 
 def tune(root: Path, raw_path: Path) -> str:
     """Score the candidate rules; ``root`` holds the review, ``raw_path`` SAM 3's detections."""
     records, accepted, _ = reference(root)
     scenario = {r.id: r.scenario for r in read_records(root)}
+    size = {r.id: (r.width, r.height) for r in read_records(root)}
     review = json.loads((root / "review.json").read_text(encoding="utf-8"))
     old = read_labels(root / "labels" / "teacher.jsonl")
     wrong = {
@@ -116,22 +120,28 @@ def tune(root: Path, raw_path: Path) -> str:
     for name, candidate in candidates().items():
         per: dict[str, Score] = {}
         for image in ids:
-            found = rules.apply(raw[image], candidate)
+            width, height = size[image]
+            found = rules.apply(raw[image], candidate, (width, height))
             score = per.setdefault(scenario[image], Score())
             hit_ok = _matched(found, accepted[image])
             rest = [o for i, o in enumerate(found) if i not in hit_ok]
-            hit_bad = _matched(rest, wrong[image])
+            inner = [o for o in wrong[image] if not _on_border(o, width, height)]
+            edge = [o for o in wrong[image] if _on_border(o, width, height)]
+            hit_inner = _matched(rest, inner)
+            rest_after = [o for i, o in enumerate(rest) if i not in hit_inner]
+            hit_edge = _matched(rest_after, edge)
             score.accepted += len(accepted[image])
             score.kept += len(hit_ok)
-            score.wrong += len(wrong[image])
-            score.survived += len(hit_bad)
-            score.unseen += len(rest) - len(hit_bad)
+            score.wrong += len(inner)
+            score.survived += len(hit_inner)
+            score.edge += len(edge)
+            score.edge_survived += len(hit_edge)
+            score.unseen += len(rest_after) - len(hit_edge)
         total = Score()
-        for s in per.values():
-            for key in ("accepted", "kept", "wrong", "survived", "unseen"):
-                setattr(total, key, getattr(total, key) + getattr(s, key))
+        for each in per.values():
+            total.add(each)
         lines.append(f"{name}")
         lines.append(f"  {'all':9} {total.row()}")
-        lines += [f"  {sc:9} {s.row()}" for sc, s in sorted(per.items())]
+        lines += [f"  {sc:9} {each.row()}" for sc, each in sorted(per.items())]
         lines.append("")
     return "\n".join(lines)

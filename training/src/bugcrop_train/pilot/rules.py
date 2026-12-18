@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from scipy import ndimage
 
 from bugcrop_train.pilot import instances as inst
 from bugcrop_train.pilot.instances import Instance
@@ -54,6 +55,8 @@ class Rules:
     vague_threshold: float = 0.5
     agree: int = 1
     parts: float | None = None  # share of a tile detection inside a whole-image outline
+    parts_parent: float = 0.1  # ... of an organism covering at least this share of the image
+    holes: float | None = None  # fill holes smaller than this share of the organism
     subtract: bool = True
 
     def passes(self, d: Detection) -> bool:
@@ -61,7 +64,17 @@ class Rules:
         return d.instance.score >= floor
 
 
-DEFAULT = Rules()
+# Prompts whose shapes also fit debris, pebbles, seeds and fungi: in the first review 80% of
+# the "leech" masks were wrong, and 15-25% of the "aphid", "spider", "dragonfly" and "crab"
+# ones. Alone they need a higher score; next to a confident second name they pass anyway.
+VAGUE = frozenset(
+    {"larva", "pupa", "caterpillar", "earthworm", "leech", "flatworm", "slug", "snail shell"}
+    | {"aphid", "spider", "dragonfly", "crab"}
+)
+# Chosen with `pilot tune` against the reviewed reference: 41% fewer wrong masks inside the
+# photo for 0.6% of the accepted ones; pieces of macro-photographed beetles and the holes
+# of shiny elytra go too.
+DEFAULT = Rules(vague=VAGUE, vague_threshold=0.8, parts=0.5, holes=0.02)
 
 
 def outline(o: Instance) -> Instance:
@@ -116,8 +129,10 @@ def votes(found: list[Detection]) -> list[int]:
     return counts
 
 
-def apply(found: list[Detection], rules: Rules = DEFAULT) -> list[Instance]:
-    """Pick the organisms out of ``found`` by ``rules``."""
+def apply(
+    found: list[Detection], rules: Rules = DEFAULT, size: tuple[int, int] | None = None
+) -> list[Instance]:
+    """Pick the organisms out of ``found`` by ``rules``; ``size`` is the image's (w, h)."""
     candidates = [d for d in found if d.prompt not in SUBTRACTIVE]
     subtractive = [
         d.instance for d in found if d.prompt in SUBTRACTIVE and d.instance.score >= rules.threshold
@@ -129,14 +144,37 @@ def apply(found: list[Detection], rules: Rules = DEFAULT) -> list[Instance]:
         index = {id(d): n for d, n in zip(candidates, counted, strict=True)}
         organisms = [d for d in organisms if index[id(d)] >= rules.agree]
     if rules.parts is not None:
-        wholes = [outline(d.instance) for d in organisms if not d.tile]
+        # Only organisms filling much of the photo (a macro shot of one beetle) have tiles
+        # cut through them; in a drawer every specimen is small and its neighbors are real.
+        least = rules.parts_parent * size[0] * size[1] if size else 0
+        wholes = [outline(d.instance) for d in organisms if not d.tile and d.instance.area >= least]
         organisms = [
             d for d in organisms if not d.tile or not _inside(d.instance, wholes, rules.parts)
         ]
     merged = inst.suppress([d.instance for d in organisms])
+    if rules.holes is not None:
+        merged = [fill_holes(o, rules.holes) for o in merged]
     if rules.subtract:
         merged = [c for c in (inst.subtract(o, subtractive) for o in merged) if c is not None]
     return [o for o in merged if o.area >= MIN_AREA]
+
+
+def fill_holes(o: Instance, share: float) -> Instance:
+    """Fill the holes of ``o`` smaller than ``share`` of its area.
+
+    SAM 3 leaves glare and sculpture on shiny elytra out of the mask; those holes are small.
+    Background seen between a leg and the body is a larger hole and stays.
+    """
+    mask = o.mask
+    filled = ndimage.binary_fill_holes(mask)
+    holes = filled & ~mask
+    if not holes.any():
+        return o
+    labeled, count = ndimage.label(holes)
+    sizes = np.bincount(labeled.ravel(), minlength=count + 1)
+    small = sizes <= share * o.area
+    small[0] = False  # label 0 is everything that is not a hole
+    return Instance(o.box, o.score, mask | small[labeled])
 
 
 def _inside(part: Instance, wholes: list[Instance], share: float) -> bool:

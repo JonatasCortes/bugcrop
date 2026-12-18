@@ -117,8 +117,11 @@ def test_rules_threshold_merge_and_subtract() -> None:
 
 def test_rules_vague_prompts_need_a_higher_score() -> None:
     found = [Detection("larva", False, square(0, 0, 20, 0.6))]
-    assert len(rules.apply(found)) == 1
+    assert len(rules.apply(found, Rules())) == 1
     assert rules.apply(found, Rules(vague=frozenset({"larva"}), vague_threshold=0.7)) == []
+    assert rules.apply(found) == []  # larva is vague by default
+    confirmed = [*found, Detection("insect", False, square(0, 0, 20, 0.7))]
+    assert len(rules.apply(confirmed)) == 1
 
 
 def test_rules_agreement_counts_distinct_prompts() -> None:
@@ -138,10 +141,21 @@ def test_rules_drop_tile_pieces_of_a_whole_organism() -> None:
     whole = Detection("insect", False, Instance((0, 0, 40, 40), 0.9, ring))
     piece = Detection("beetle", True, square(15, 15, 10, 0.8))  # inside the hole
     neighbor = Detection("insect", True, square(60, 0, 10, 0.8))
-    kept = rules.apply([whole, piece, neighbor], Rules(parts=0.5))
+    kept = rules.apply([whole, piece, neighbor], Rules(parts=0.5), (100, 50))
     assert sorted(o.box for o in kept) == [(0, 0, 40, 40), (60, 0, 70, 10)]
-    assert len(rules.apply([whole, piece, neighbor])) == 3
+    assert len(rules.apply([whole, piece, neighbor], Rules())) == 3
+    # In a big photo the same organism is small, like a specimen in a drawer: pieces stay.
+    assert len(rules.apply([whole, piece, neighbor], Rules(parts=0.5), (1000, 1000))) == 3
     assert rules.outline(whole.instance).area == 1600
+
+
+def test_fill_holes_keeps_large_gaps() -> None:
+    mask = np.ones((40, 40), dtype=bool)
+    mask[5, 5] = False  # glare on an elytron
+    mask[10:30, 10:30] = False  # background between a leg and the body
+    filled = rules.fill_holes(Instance((0, 0, 40, 40), 0.9, mask), 0.02)
+    assert filled.mask[5, 5]
+    assert not filled.mask[20, 20]
 
 
 def test_raw_detections_round_trip(tmp_path: Path) -> None:

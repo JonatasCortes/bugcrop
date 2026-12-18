@@ -496,6 +496,8 @@ dependencies = [
     { name = "onnxruntime" },
     { name = "pillow" },
     { name = "rfdetr", extra = ["onnx", "train"] },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "torch" },
     { name = "transformers" },
 ]
@@ -508,6 +510,7 @@ requires-dist = [
     { name = "onnxruntime", specifier = ">=1.20" },
     { name = "pillow", specifier = ">=11.0" },
     { name = "rfdetr", extras = ["train", "onnx"], specifier = ">=1.13.2" },
+    { name = "scipy", specifier = ">=1.13" },
     { name = "torch", specifier = ">=2.4" },
     { name = "transformers", specifier = ">=5.27" },
 ]
