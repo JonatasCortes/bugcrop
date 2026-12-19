@@ -1,4 +1,4 @@
-"""Where each crop's window falls in the original image (SPEC §4.2). Pure, no I/O.
+"""Where each crop's window falls in the original image. Pure arithmetic, no I/O.
 
 Notation: ``b`` is the organism's tight box (``w`` by ``h``), ``L = max(w, h)`` and the
 padding is ``p = padding * L``. Windows have integer sides, at least the exact padded size

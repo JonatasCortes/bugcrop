@@ -1,4 +1,8 @@
-"""The models the library knows, read from ``_data/models.toml`` (SPEC §7.3)."""
+"""The models the library knows, read from ``_data/models.toml``.
+
+Version 0.1 ships a single model, ``nano``. A new model, or a new version of one, is a new
+entry in that file; the code that downloads and runs it does not change.
+"""
 
 from __future__ import annotations
 

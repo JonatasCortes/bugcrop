@@ -1,4 +1,4 @@
-"""Read images into RGB and write crops the way SPEC §4.1 (item 1) and §4.4 describe.
+"""Read images into 8-bit RGB, and write crops keeping what matters of the original.
 
 Reading applies the EXIF orientation and turns every mode (CMYK, palette, grayscale,
 16 bits, alpha) into 8-bit RGB. What the crops should carry over from the original is kept
@@ -95,13 +95,20 @@ def read_image(source: str | os.PathLike[str] | Image.Image | NDArray[Any]) -> L
                 )
                 rgb = _rgb(image)
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
-        raise ImageReadError(
+        raise _unreadable(
+            path,
             f"{path} has more pixels than Pillow allows by default ({error}). If you trust the "
-            "file, raise the limit: `PIL.Image.MAX_IMAGE_PIXELS = None`."
+            "file, raise the limit: `PIL.Image.MAX_IMAGE_PIXELS = None`.",
         ) from error
     except (OSError, UnidentifiedImageError, ValueError, SyntaxError) as error:
-        raise ImageReadError(f"cannot read {path}: {error}") from error
+        raise _unreadable(path, f"cannot read {path}: {error}") from error
     return Loaded(rgb, meta, path)
+
+
+def _unreadable(path: Path, message: str) -> ImageReadError:
+    error = ImageReadError(message)
+    error.filename = str(path)  # as OSError names the file it failed on
+    return error
 
 
 def _from_array(array: NDArray[Any]) -> Image.Image:

@@ -1,5 +1,6 @@
-# Models the library downloads (SPEC §7.3). Each URL points at a fixed revision, so every
-# release of the library knows exactly which weights it runs; the checksum guards the file.
+# The models the library downloads, read by _models/_registry.py. Each URL points at a fixed
+# revision of the model repository on the Hugging Face Hub, so every release of the library
+# knows exactly which weights it runs; the sha256 checksum guards the downloaded file.
 
 [nano]
 file = "bugcrop-nano-1.onnx"

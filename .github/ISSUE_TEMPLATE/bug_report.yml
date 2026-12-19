@@ -27,7 +27,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Output of `bugcrop doctor`. If that command is not available, give your OS, Python version, `bugcrop` version and GPU.
+      description: Your operating system, Python version, the output of `bugcrop --version`, the output of `pip list | grep -i onnxruntime` (on Windows, `pip list | findstr onnxruntime`) and your GPU, if any.
       render: text
     validations:
       required: true

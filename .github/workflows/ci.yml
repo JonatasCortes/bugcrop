@@ -56,11 +56,9 @@ jobs:
           enable-cache: true
       - run: ${{ env.NOX }} -s tests-${{ matrix.python }}
 
-  training:
-    name: Training package
-    # Windows gets CPU-only PyTorch wheels from PyPI (Linux would pull gigabytes of CUDA
-    # libraries), and it checks that the training pipeline stays portable.
-    runs-on: windows-latest
+  e2e:
+    name: End-to-end (real model)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,7 +67,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-      - run: ${{ env.NOX }} -s training
+      - name: Cache the model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bugcrop-cache
+          key: bugcrop-model-${{ hashFiles('src/bugcrop/_data/models.toml') }}
+      - run: ${{ env.NOX }} -s e2e
+        env:
+          BUGCROP_CACHE_DIR: ${{ runner.temp }}/bugcrop-cache
 
   build:
     name: Build distributions

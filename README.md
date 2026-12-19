@@ -2,45 +2,25 @@
 
 [![CI](https://github.com/JonatasCortes/bugcrop/actions/workflows/ci.yml/badge.svg)](https://github.com/JonatasCortes/bugcrop/actions/workflows/ci.yml)
 [![Docs](https://github.com/JonatasCortes/bugcrop/actions/workflows/docs.yml/badge.svg)](https://jonatascortes.github.io/bugcrop/)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/JonatasCortes/bugcrop/blob/main/LICENSE)
 
-**Detect insects and other small invertebrates in images and crop each one.**
+**Find every insect (and other small invertebrate) in your photos and save each one as its
+own image.**
 
-`bugcrop` finds every insect-like organism in an image, makes a padded square crop around
-each of them and, optionally, replaces the background so that every crop shows a single
-organism. It handles natural history collections (pinned specimens, labels, drawers) as
-well as field photos, traps and microscope images, on a laptop CPU or on a high-end GPU.
+![Two photos, a pinned bee and a caterpillar on a post, each followed by its crop with the background kept, replaced by white and made transparent](docs/assets/example.jpg)
 
-> [!WARNING]
-> `bugcrop` is under active development and has not been released yet.
-> The API shown below is the planned one and may change before version 0.1.0.
+`bugcrop` is a Python library and a command-line tool for people who work with many
+photos of small animals: natural history collections, field surveys, lab work. Give it a
+photo or a folder of photos and it:
 
-## Planned usage
+1. **finds** every organism in each photo, with a neural network that runs on an ordinary
+   laptop;
+2. **crops** each one into its own image: a square around the whole organism, with a
+   margin you choose;
+3. optionally **removes the background**, leaving the organism on white, black, any colour
+   or transparency.
 
-```python
-from bugcrop import Background, Cropper, Device, Quality
-
-cropper = Cropper(
-    quality=Quality.BALANCED,
-    device=Device.AUTO,
-    padding=0.1,
-    background=Background.KEEP,
-)
-
-for result in cropper.process("collection/"):
-    result.save("out/images/")  # smallest crop that covers every organism
-    for crop in result.crops:  # empty when nothing was found
-        crop.save("out/organisms/")  # one image per organism
-```
-
-## Highlights
-
-- **One interface** for a single image or millions, processed lazily with constant memory.
-- **Quality levels** from fast CPU inference to maximum-accuracy GPU inference.
-- **Never cuts the organism**: square crops with configurable padding, clamped to the image.
-- **Background** kept, made transparent, or replaced by a colour, one organism per crop.
-- **Lightweight**: only `numpy`, `Pillow` and `onnxruntime` at runtime. No PyTorch.
-- **Windows, macOS and Linux**, Python 3.11+.
+It never tells you *which* species it found: every organism is just "an organism".
 
 ## Installation
 
@@ -48,25 +28,87 @@ for result in cropper.process("collection/"):
 pip install bugcrop
 ```
 
-GPU setup for NVIDIA and Windows machines is described in the
+It needs Python 3.11 or newer and runs on Windows, macOS and Linux. The first run
+downloads the model (130 MB) once. A GPU is optional; see the
 [installation guide](https://jonatascortes.github.io/bugcrop/installation/).
+
+## Quickstart
+
+### From the command line
+
+```bash
+bugcrop crop photos/ -o crops/
+```
+
+Every organism found in `photos/` (and its subfolders) is saved as its own image in
+`crops/`, and `crops/manifest.csv` lists each one: the photo it came from, the model's
+confidence and its position in the photo. Some useful options:
+
+```bash
+bugcrop crop photos/ -o crops/ --background white --padding 0.2
+bugcrop crop --help
+```
+
+### From Python
+
+```python
+from bugcrop import Background, Cropper
+
+cropper = Cropper(padding=0.2, background=Background.WHITE)
+
+for result in cropper.process("photos/"):  # one result per photo, in order
+    result.save_crops("crops/")  # one image per organism
+    for crop in result.crops:  # empty when nothing was found
+        print(result.source, crop.index, round(crop.score, 2), crop.bbox)
+```
+
+## What counts as an organism
+
+Anything that looks like a "bug": insects, spiders, mites, scorpions, centipedes,
+millipedes, woodlice, crabs and shrimps, snails and slugs, worms; at any life stage except
+eggs (larvae, caterpillars, pupae, adults) and their moults. Pins, labels, scale bars and
+colour charts in collection photos are not part of the organism: they disappear with the
+background when you replace it.
+
+## How well it works
+
+The model was evaluated on 233 public photos it never saw during training, whose expected
+results were checked by hand. On a laptop CPU it takes about one second per photo.
+
+- **Works well**: specimens photographed in the lab or on a plain background, field photos,
+  and collection drawers with dozens of specimens.
+- **Usable, less precise**: pinned specimens (outlines are rougher, and the pin's head
+  sometimes stays in the crop, as in the bee above).
+- **Not reliable yet**: sticky traps covered in tiny insects, and groups that are not
+  insects or spiders (crustaceans, millipedes, snails, worms, larvae), where some are
+  missed and some false ones appear.
+
+Always check a sample of the results before relying on them. The
+[detailed results](https://jonatascortes.github.io/bugcrop/how-it-works/) explain how
+the model works and where it fails.
 
 ## Documentation
 
-<https://jonatascortes.github.io/bugcrop/>
+<https://jonatascortes.github.io/bugcrop/>: installation, Python usage, the command line,
+how it works and the API reference.
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Bug reports, wrong detections (with sample images you may share) and pull requests are
+welcome. See [CONTRIBUTING.md](https://github.com/JonatasCortes/bugcrop/blob/main/CONTRIBUTING.md)
+and the [Code of Conduct](https://github.com/JonatasCortes/bugcrop/blob/main/CODE_OF_CONDUCT.md).
 
 ## Citation
 
 If you use `bugcrop` in your research, please cite it using the metadata in
-[CITATION.cff](CITATION.cff) (GitHub shows a "Cite this repository" button).
+[CITATION.cff](https://github.com/JonatasCortes/bugcrop/blob/main/CITATION.cff) (GitHub shows
+a "Cite this repository" button).
 
 ## License
 
-- **Code**: [Apache License 2.0](LICENSE).
-- **Model weights**: CC BY-NC-SA 4.0, because part of the training data carries that
-  license. The weights are intended for academic and other non-commercial use.
+- **Code**: [Apache License 2.0](https://github.com/JonatasCortes/bugcrop/blob/main/LICENSE).
+- **Model weights**: [CC BY-NC-SA 4.0](https://huggingface.co/Jont1s/bugcrop-models),
+  because part of the training data carries that license. You may use the model for
+  research, teaching and other **non-commercial** purposes.
+- **Example photos** above: public domain (CC0), by BSW; A.R. Morphew and by kristinpiston,
+  via [GBIF](https://www.gbif.org/).

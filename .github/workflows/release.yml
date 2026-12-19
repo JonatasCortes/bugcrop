@@ -74,6 +74,10 @@ jobs:
           rm -rf src
           python -c "import bugcrop; print(bugcrop.__file__, bugcrop.__version__)"
       - run: python -m pytest
+      # Downloads the model from the Hugging Face Hub, as a user's first run does; no cache
+      # in a release workflow (cache poisoning).
+      - name: End-to-end tests with the real model
+        run: python -m pytest -m slow tests/e2e
 
   publish-testpypi:
     name: Publish to TestPyPI
@@ -130,6 +134,7 @@ jobs:
           awk -v v="$version" '
             index($0, "## [" v "]") == 1 { found = 1; next }
             found && /^## \[/ { exit }
+            found && /^\[[^]]+\]: / { next }
             found { print }
           ' CHANGELOG.md > notes.md
           test -s notes.md || { echo "::error::CHANGELOG.md has no section for ${version}"; exit 1; }

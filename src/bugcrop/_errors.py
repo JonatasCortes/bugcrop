@@ -24,4 +24,8 @@ class ModelDownloadError(BugcropError):
 
 
 class ImageReadError(BugcropError, OSError):
-    """An image file could not be read or decoded."""
+    """An image file could not be read or decoded; ``filename`` is the file."""
+
+    def __str__(self) -> str:
+        # OSError would show "[Errno None] None: <filename>" once filename is set.
+        return str(self.args[0]) if self.args else ""

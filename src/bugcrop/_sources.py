@@ -1,4 +1,8 @@
-"""Turn what ``Cropper.process`` receives into a flat sequence of images (SPEC §3.5)."""
+"""Turn what ``Cropper.process`` receives into a numbered, flat sequence of images.
+
+Folders are expanded here, so the rest of the library only ever sees one image at a time,
+with its position in the input and the subfolder to mirror when saving.
+"""
 
 from __future__ import annotations
 

@@ -18,14 +18,12 @@ nox.options.default_venv_backend = "uv"
 nox.options.sessions = ["lint", "typecheck", "tests"]
 
 # The library and its tests: what pyright checks in the ``typecheck`` session.
-LIBRARY_PATHS = ["src", "tests", "noxfile.py"]
+LIBRARY_PATHS = ["src", "tests", "noxfile.py", "docs/assets"]
 
 
-def _sync(session: nox.Session, *groups: str, all_packages: bool = False) -> None:
+def _sync(session: nox.Session, *groups: str) -> None:
     """Install the locked project plus the given dependency groups into the session venv."""
     args = ["uv", "sync", "--locked", "--no-default-groups"]
-    if all_packages:
-        args.append("--all-packages")
     for group in groups:
         args += ["--group", group]
     session.run_install(
@@ -42,6 +40,13 @@ def tests(session: nox.Session) -> None:
     session.run("pytest", "--cov", "--cov-report=term", *session.posargs)
 
 
+@nox.session(python=PYTHONS[-1])
+def e2e(session: nox.Session) -> None:
+    """Run the end-to-end tests with the real model (downloads it on first run)."""
+    _sync(session, "test")
+    session.run("pytest", "-m", "slow", "tests/e2e", *session.posargs)
+
+
 @nox.session(python=PYTHONS[0])
 def lint(session: nox.Session) -> None:
     """Check formatting and lint rules."""
@@ -56,15 +61,6 @@ def typecheck(session: nox.Session) -> None:
     _sync(session, "lint", "test", "dev")
     session.run("mypy")
     session.run("pyright", *LIBRARY_PATHS)
-
-
-@nox.session(python=PYTHONS[0])
-def training(session: nox.Session) -> None:
-    """Type-check and test the internal training package (installs PyTorch)."""
-    _sync(session, "lint", "test", all_packages=True)
-    session.run("mypy", "training")
-    session.run("pyright", "training")
-    session.run("pytest", "training/tests", *session.posargs)
 
 
 @nox.session(python=PYTHONS[0])

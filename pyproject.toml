@@ -1,12 +1,11 @@
 [build-system]
-requires = ["hatchling>=1.27", "hatch-vcs>=0.4"]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.4", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "bugcrop"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 description = "Detect insects and other small invertebrates in images and crop each one, optionally replacing the background."
-readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
@@ -24,7 +23,7 @@ keywords = [
     "onnx",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: MacOS",
@@ -45,8 +44,8 @@ dependencies = [
     "onnxruntime>=1.20",
 ]
 
-[project.optional-dependencies]
-heic = ["pillow-heif>=0.16"]
+[project.scripts]
+bugcrop = "bugcrop._cli:main"
 
 [project.urls]
 Homepage = "https://github.com/JonatasCortes/bugcrop"
@@ -82,19 +81,9 @@ dev = [
     "nox>=2025.5",
     "pre-commit>=4.0",
 ]
-# The internal training package (PyTorch included) in the development environment, so the
-# editor resolves and type-checks ``training/`` the way ``nox -s training`` does. Neither
-# CI nor nox installs default groups.
-training = ["bugcrop-train"]
 
 [tool.uv]
-default-groups = ["dev", "training"]
-
-[tool.uv.sources]
-bugcrop-train = { workspace = true }
-
-[tool.uv.workspace]
-members = ["training"]
+default-groups = ["dev"]
 
 # --------------------------------------------------------------------------- #
 # Build
@@ -103,6 +92,18 @@ members = ["training"]
 [tool.hatch.version]
 source = "vcs"
 raw-options = { local_scheme = "no-local-version" }
+
+# The README shows images by relative path, which works on GitHub and in editors; PyPI
+# needs absolute addresses, so they are rewritten when the package is built.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((docs/assets/[^)]+)\)'
+replacement = '](https://raw.githubusercontent.com/JonatasCortes/bugcrop/main/\1)'
 
 [tool.hatch.build.hooks.vcs]
 version-file = "src/bugcrop/_version.py"
@@ -129,7 +130,7 @@ include = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests", "training/src", "training/tests"]
+src = ["src", "tests"]
 extend-exclude = ["src/bugcrop/_version.py"]
 
 [tool.ruff.lint]
@@ -163,10 +164,6 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
 "noxfile.py" = ["D"]
-# Internal, never-published training pipeline: docstrings optional, subprocess and
-# non-cryptographic random sampling allowed.
-"training/**" = ["D1", "S311", "S603", "S607"]
-"training/tests/**" = ["D", "S101"]
 
 # --------------------------------------------------------------------------- #
 # Mypy
@@ -177,7 +174,7 @@ python_version = "3.11"
 strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-files = ["src", "tests", "noxfile.py"]
+files = ["src", "tests", "noxfile.py", "docs/assets"]
 # Local stubs for dependencies that ship no type information (see typings/).
 mypy_path = "typings"
 
@@ -186,7 +183,7 @@ mypy_path = "typings"
 # --------------------------------------------------------------------------- #
 
 [tool.pyright]
-include = ["src", "tests", "noxfile.py", "training"]
+include = ["src", "tests", "noxfile.py", "docs/assets"]
 # No pythonVersion: pyright follows the interpreter it analyzes, so it reads each numpy
 # release's stubs with the Python they were written for (CI runs it on 3.11).
 typeCheckingMode = "strict"

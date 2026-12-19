@@ -1,4 +1,9 @@
-"""``Cropper``: the library's entry point (SPEC §0 and §3.5)."""
+"""``Cropper``, the library's entry point: it ties the model, the detector and the results.
+
+Creating one finds the model (downloading it once), opens an ONNX Runtime session on the
+requested device and wraps it in a `Detector`. Processing reads each image, runs the
+detector and hands the detections to `build`, which makes the `Result`.
+"""
 
 from __future__ import annotations
 

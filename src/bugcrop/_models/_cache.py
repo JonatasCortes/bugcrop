@@ -1,4 +1,4 @@
-"""Where downloaded models live (SPEC §6.4), without third-party dependencies.
+"""Where downloaded models live, per operating system, without third-party dependencies.
 
 ``BUGCROP_CACHE_DIR`` overrides the folder; ``BUGCROP_OFFLINE=1`` forbids network access.
 """

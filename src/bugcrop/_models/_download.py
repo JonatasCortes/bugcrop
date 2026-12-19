@@ -1,4 +1,4 @@
-"""Download a model once into the cache, safely (SPEC §6.4).
+"""Download a model once into the cache, safely.
 
 * The file is written as ``.part``, checked against its sha256 and only then renamed, so a
   cached model is always complete.
