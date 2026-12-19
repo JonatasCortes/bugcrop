@@ -1,35 +1,10 @@
-"""Quality levels and devices."""
+"""Where the model runs."""
 
 from __future__ import annotations
 
 from enum import StrEnum
 
-__all__ = ["Device", "Quality"]
-
-
-class Quality(StrEnum):
-    """How much time to spend per image, from fastest to most accurate.
-
-    Every level finds organisms in large images (drawers, trays, traps) by also looking at
-    overlapping tiles when the whole image suggests small organisms.
-
-    Attributes
-    ----------
-    FAST
-        Smallest model. Meant for modest CPUs; favors speed.
-    BALANCED
-        The default. Good on a CPU and on a GPU; refines each organism's outline.
-    ACCURATE
-        Larger model; a GPU is recommended.
-    MAXIMUM
-        Largest model, with test-time augmentation and a dedicated outline refiner. Meant for
-        a powerful GPU.
-    """
-
-    FAST = "fast"
-    BALANCED = "balanced"
-    ACCURATE = "accurate"
-    MAXIMUM = "maximum"
+__all__ = ["Device"]
 
 
 class Device(StrEnum):

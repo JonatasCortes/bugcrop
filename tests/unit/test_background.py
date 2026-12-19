@@ -5,7 +5,7 @@ import pickle
 
 import pytest
 
-from bugcrop import Background, BugcropError, Device, ImageReadError, Quality
+from bugcrop import Background, BugcropError, Device, ImageReadError
 from bugcrop._background import parse_background
 
 
@@ -81,9 +81,9 @@ def test_parse_rejects(text: str) -> None:
 
 
 def test_enums_are_lowercase_strings() -> None:
-    assert [q.value for q in Quality] == ["fast", "balanced", "accurate", "maximum"]
+    assert [d.value for d in Device] == ["auto", "cpu", "gpu"]
     assert Device("gpu") is Device.GPU
-    assert f"{Quality.FAST}" == "fast"
+    assert f"{Device.CPU}" == "cpu"
 
 
 def test_errors() -> None:

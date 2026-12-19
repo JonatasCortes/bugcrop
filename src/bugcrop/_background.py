@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import ClassVar, final
+from typing import ClassVar, cast, final
 
 __all__ = ["Background"]
 
@@ -66,9 +66,9 @@ class Background:
         ValueError
             If a channel is outside 0-255.
         """
-        channels: tuple[tuple[str, object], ...] = (("r", r), ("g", g), ("b", b))
-        for name, value in channels:
-            if isinstance(value, bool) or not isinstance(value, int):
+        for name, value in (("r", r), ("g", g), ("b", b)):
+            # cast: the annotations say int, but callers may pass anything.
+            if isinstance(value, bool) or not isinstance(cast("object", value), int):
                 raise TypeError(f"{name} must be an int, got {type(value).__name__}")
             if not 0 <= value <= 255:
                 raise ValueError(f"{name} must be between 0 and 255, got {value}")

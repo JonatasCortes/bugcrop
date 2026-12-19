@@ -23,10 +23,17 @@ class GraphOptimizationLevel(IntEnum):
     ORT_ENABLE_LAYOUT = 3
     ORT_ENABLE_ALL = 99
 
+class ExecutionMode(IntEnum):
+    ORT_SEQUENTIAL = 0
+    ORT_PARALLEL = 1
+
 class SessionOptions:
     graph_optimization_level: GraphOptimizationLevel
     intra_op_num_threads: int
     inter_op_num_threads: int
+    log_severity_level: int
+    enable_mem_pattern: bool
+    execution_mode: ExecutionMode
     def __init__(self) -> None: ...
 
 class NodeArg:
