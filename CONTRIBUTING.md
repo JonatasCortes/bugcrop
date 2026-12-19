@@ -32,7 +32,8 @@ uv run pre-commit install     # format and lint on every commit
 uvx nox                 # lint, type check and tests on every supported Python
 uvx nox -s tests-3.13   # tests on a single Python version
 uvx nox -s lint         # ruff format check + lint
-uvx nox -s typecheck    # mypy --strict
+uvx nox -s typecheck    # mypy --strict and pyright strict on the library
+uvx nox -s training     # types and tests of the training package (installs PyTorch)
 uvx nox -s docs         # build the documentation (strict)
 uvx nox -s docs -- serve  # live preview at http://localhost:8000
 uvx nox -s build        # build and check the sdist and wheel
@@ -45,7 +46,9 @@ uvx nox -s build        # build and check the sdist and wheel
 - **Public API**: only names exported in `bugcrop/__init__.py` (`__all__`) are public.
   Everything else lives in modules and packages whose names start with an underscore.
   Changing the public API requires an entry in `CHANGELOG.md`.
-- **Typing**: the library is fully typed and checked with `mypy --strict`.
+- **Typing**: everything is fully typed and checked with `mypy --strict` and pyright in
+  strict mode (the engine behind VS Code's Pylance, so the editor shows the same errors as
+  CI). Dependencies without type information get minimal stubs in `typings/`.
 - **Docstrings**: NumPy style, required for every public object.
 - **Portability**: use `pathlib`, pass `encoding="utf-8"` when opening text files, never
   shell out to external tools, and do not use multiprocessing inside the library.
