@@ -46,6 +46,10 @@ pictures are made by `_geometry` and `_compose` only when used.
 always "finds" one organism in the middle of the image. `tests/e2e/` runs the real model
 on three public-domain photos; it is marked `slow` and skipped by default.
 
+The figure in the README and the documentation, `docs/assets/example.jpg`, is made by
+the library itself from those photos: regenerate it with
+`uv run python docs/assets/example.py` when the model or the crops change.
+
 ## Development setup
 
 The project uses [uv](https://docs.astral.sh/uv/) for environments and

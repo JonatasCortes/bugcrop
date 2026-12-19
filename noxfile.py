@@ -18,7 +18,7 @@ nox.options.default_venv_backend = "uv"
 nox.options.sessions = ["lint", "typecheck", "tests"]
 
 # The library and its tests: what pyright checks in the ``typecheck`` session.
-LIBRARY_PATHS = ["src", "tests", "noxfile.py"]
+LIBRARY_PATHS = ["src", "tests", "noxfile.py", "docs/assets"]
 
 
 def _sync(session: nox.Session, *groups: str) -> None:

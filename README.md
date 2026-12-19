@@ -7,7 +7,7 @@
 **Find every insect (and other small invertebrate) in your photos and save each one as its
 own image.**
 
-![Two photos, a pinned bee and a caterpillar on a post, each followed by its crop with the background kept, replaced by white and made transparent](https://raw.githubusercontent.com/JonatasCortes/bugcrop/main/docs/assets/example.jpg)
+![Two photos, a pinned bee and a caterpillar on a post, each followed by its crop with the background kept, replaced by white and made transparent](docs/assets/example.jpg)
 
 `bugcrop` is a Python library and a command-line tool for people who work with many
 photos of small animals: natural history collections, field surveys, lab work. Give it a
