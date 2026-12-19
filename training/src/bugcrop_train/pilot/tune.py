@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from bugcrop_train.pilot import instances as inst
 from bugcrop_train.pilot import rules
 from bugcrop_train.pilot.collect import read_records
 from bugcrop_train.pilot.evaluate import greedy, iou_matrix, reference
@@ -50,11 +51,6 @@ class Score:
             f"wrong left {self.survived:3}/{self.wrong:<3} ({left:5.1f}%)  "
             f"at the border {self.edge_survived:3}/{self.edge:<3}  unseen {self.unseen:4}"
         )
-
-
-def _on_border(o: Instance, width: int, height: int) -> bool:
-    x0, y0, x1, y1 = o.box
-    return x0 <= 1 or y0 <= 1 or x1 >= width - 1 or y1 >= height - 1
 
 
 def _matched(found: list[Instance], truth: list[Instance]) -> set[int]:
@@ -125,8 +121,8 @@ def tune(root: Path, raw_path: Path) -> str:
             score = per.setdefault(scenario[image], Score())
             hit_ok = _matched(found, accepted[image])
             rest = [o for i, o in enumerate(found) if i not in hit_ok]
-            inner = [o for o in wrong[image] if not _on_border(o, width, height)]
-            edge = [o for o in wrong[image] if _on_border(o, width, height)]
+            inner = [o for o in wrong[image] if not inst.on_border(o, width, height)]
+            edge = [o for o in wrong[image] if inst.on_border(o, width, height)]
             hit_inner = _matched(rest, inner)
             rest_after = [o for i, o in enumerate(rest) if i not in hit_inner]
             hit_edge = _matched(rest_after, edge)

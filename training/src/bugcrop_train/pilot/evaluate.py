@@ -9,6 +9,11 @@ Metrics (SPEC §10.4), all on masks:
   antennae, wings), with a band of 2% of the organism's diagonal.
 * **False positives per image**, which on the ``negative`` scenario is the key number.
 * **Time per image** on the machine running the evaluation.
+
+Organisms that touch the image edge are left out, on both sides: the reference often has
+them only in part (a specimen cut by the photo), and the library can skip them. A
+prediction touching the edge, or matching such an organism, counts neither as a hit nor
+as a false positive.
 """
 
 from __future__ import annotations
@@ -76,7 +81,16 @@ class Tally:
     mask_ious: list[float] = field(default_factory=list[float])
     boundary_ious: list[float] = field(default_factory=list[float])
 
-    def add(self, pred: list[Instance], gt: list[Instance], seconds: float) -> None:
+    def add(
+        self,
+        pred: list[Instance],
+        gt: list[Instance],
+        seconds: float,
+        size: tuple[int, int] | None = None,
+    ) -> None:
+        """Score one image; with its ``size``, organisms at the image edge are left out."""
+        if size is not None:
+            pred, gt = without_border(pred, gt, *size)
         self.images += 1
         self.gt += len(gt)
         self.seconds += seconds
@@ -126,6 +140,19 @@ class Tally:
             "FP/image": round((self.kept - self.hits) / self.images, 2) if self.images else None,
             "ms/image": round(1000 * self.seconds / self.images) if self.images else None,
         }
+
+
+def without_border(
+    pred: list[Instance], gt: list[Instance], width: int, height: int
+) -> tuple[list[Instance], list[Instance]]:
+    """Drop the organisms at the image edge, and the predictions touching or matching them."""
+    edge = [g for g in gt if inst.on_border(g, width, height)]
+    inner = [g for g in gt if not inst.on_border(g, width, height)]
+    pred = [p for p in pred if not inst.on_border(p, width, height)]
+    if edge and pred:
+        ious = iou_matrix(pred, edge)
+        pred = [p for i, p in enumerate(pred) if ious[i].max() < 0.5]
+    return pred, inner
 
 
 FROZEN = "reference.jsonl"
@@ -222,9 +249,9 @@ def evaluate(root: Path, provider: str = "auto", examples: int = 3) -> str:
             )
         for name, (pred, seconds) in results.items():
             for scenario in (record.scenario, "all"):
-                tallies[name, scenario].add(pred, gt, seconds)
-        best = results[f"nano/{VARIANTS[-1]}"][0]
-        worst[record.scenario].append((_score(best, gt), record))
+                tallies[name, scenario].add(pred, gt, seconds, image.size)
+        best, inner = without_border(results[f"nano/{VARIANTS[-1]}"][0], gt, *image.size)
+        worst[record.scenario].append((_score(best, inner), record))
         if count % 20 == 0:
             print(f"[eval] {count}/{len(records)} images", flush=True)
 
@@ -290,7 +317,8 @@ def _report(
         "Ground truth is SAM 3 at full resolution after review, so SAM 3 itself would score "
         "about 100 here; `sam3@312` and `sam3@504` are SAM 3 on the image squashed to those "
         "sides (their times are GPU times from the labeling run). Nano times are from this "
-        "machine and include the passes each variant builds on.",
+        "machine and include the passes each variant builds on. Organisms touching the image "
+        "edge are left out of every number.",
         "",
         "## All scenarios",
         "",

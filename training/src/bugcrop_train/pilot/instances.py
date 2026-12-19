@@ -156,6 +156,12 @@ def tiles(width: int, height: int, size: int, overlap: float = 0.25) -> list[Box
     ]
 
 
+def on_border(instance: Instance, width: int, height: int, margin: int = 2) -> bool:
+    """Tell whether ``instance`` touches the image edge: an organism the photo may cut."""
+    x0, y0, x1, y1 = instance.box
+    return x0 <= margin or y0 <= margin or x1 >= width - margin or y1 >= height - margin
+
+
 def touches_inner_edge(
     instance: Instance, window: Box, width: int, height: int, margin: int = 2
 ) -> bool:

@@ -261,6 +261,20 @@ def test_tally_perfect_and_partial() -> None:
     assert row["FP/image"] == 1.0
 
 
+def test_tally_leaves_organisms_at_the_image_edge_out() -> None:
+    cut = square(0, 20, 12)  # a specimen cut by the photo
+    inner = square(40, 20, 12)
+    tally = Tally()
+    # The cut specimen is predicted, matched or not: neither a hit nor a false positive.
+    tally.add([square(1, 20, 12), square(40, 20, 12)], [cut, inner], 0.0, (100, 60))
+    tally.add([square(0, 0, 8)], [], 0.0, (100, 60))  # touches the edge, no organism
+    row = tally.row()
+    assert row["organisms"] == 1
+    assert row["recall"] == 100.0
+    assert row["precision"] == 100.0
+    assert row["FP/image"] == 0.0
+
+
 def test_tally_without_organisms_has_no_ap() -> None:
     tally = Tally()
     tally.add([square(0, 0, 5)], [], seconds=0.0)
