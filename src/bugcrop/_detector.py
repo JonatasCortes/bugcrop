@@ -14,8 +14,8 @@ inside the box. The full detection, which is what the library always runs, adds:
   model was trained on), the new mask must agree with the old one (IoU >= 0.5), and it may
   only grow near the old one, so a neighbor is never absorbed.
 * **Clean up**: duplicates and parts of an organism found separately are dropped, every
-  pixel goes to the most confident organism covering it, specks are dropped and, unless
-  asked otherwise, so are organisms touching the image edge, which the photo may have cut.
+  pixel goes to the most confident organism covering it, and specks are dropped. Organisms
+  touching the image edge are kept: a photo of a single specimen may well touch it.
 
 The pilot of phase F1 measured this on 233 reviewed images: mask AP 78 against 55 for the
 single pass.
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 __all__ = ["Detection", "Detector"]
 
 MIN_AREA = 16  # pixels; smaller masks are specks
-EDGE = 2  # pixels from the image edge that count as touching it
+EDGE = 2  # pixels from a tile's edge that count as touching it
 TILE_ABOVE = 1.5  # tiles start when a side exceeds this many tiles
 TILE_OVERLAP = 0.25
 DUPLICATE_IOU = 0.5
@@ -169,12 +169,6 @@ def exclusive(found: list[Detection]) -> list[Detection]:
     return out
 
 
-def on_edge(d: Detection, width: int, height: int) -> bool:
-    """Whether the organism touches the image edge (the photo may cut it)."""
-    x0, y0, x1, y1 = d.box
-    return x0 <= EDGE or y0 <= EDGE or x1 >= width - EDGE or y1 >= height - EDGE
-
-
 def tiles(width: int, height: int, size: int) -> list[BBox]:
     """Windows of side ``size`` covering the image with at least ``TILE_OVERLAP``."""
 
@@ -231,9 +225,7 @@ class Detector:
         self.mean = np.array(info.mean, dtype=np.float32)
         self.std = np.array(info.std, dtype=np.float32)
 
-    def detect(
-        self, image: Image.Image, threshold: float, *, include_partial: bool = False
-    ) -> list[Detection]:
+    def detect(self, image: Image.Image, threshold: float) -> list[Detection]:
         """Every organism in ``image`` (RGB) scoring at least ``threshold``, best first."""
         width, height = image.size
         found = self.single(image, threshold)
@@ -246,8 +238,6 @@ class Detector:
             found = suppress(found)
         found = [self._refined(image, d) if d.score >= REFINE_ABOVE else d for d in found]
         found = [d for d in exclusive(suppress(found)) if d.area >= MIN_AREA]
-        if not include_partial:
-            found = [d for d in found if not on_edge(d, width, height)]
         return sorted(found, key=lambda d: d.score, reverse=True)
 
     def single(self, image: Image.Image, threshold: float) -> list[Detection]:
