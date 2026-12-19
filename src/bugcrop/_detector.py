@@ -214,7 +214,7 @@ def _grow(mask: NDArray[np.bool_], reach: int) -> NDArray[np.bool_]:
     padded[reach + 1 : reach + 1 + h, reach + 1 : reach + 1 + w] = mask
     integral = padded.cumsum(axis=0).cumsum(axis=1)
     window = integral[k:, k:] - integral[:-k, k:] - integral[k:, :-k] + integral[:-k, :-k]
-    return window > 0
+    return np.asarray(window > 0, dtype=np.bool_)  # some numpy stubs type this as Any
 
 
 class Detector:
