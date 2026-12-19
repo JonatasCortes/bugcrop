@@ -1,4 +1,4 @@
-"""The published model on real photos (marked ``slow``: downloads 130 MB on first run).
+"""The published model on real photos (marked ``slow``: downloads the model on first run).
 
 Run with ``uvx nox -s e2e``. The expected boxes were checked by hand (see
 data/README.md).
@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+import bugcrop
 from bugcrop import Background, BBox, Cropper, _cli
 
 pytestmark = pytest.mark.slow
@@ -29,6 +30,11 @@ def iou(a: BBox, b: BBox) -> float:
     h = max(0, min(a.y1, b.y1) - max(a.y0, b.y0))
     shared = w * h
     return shared / (a.width * a.height + b.width * b.height - shared)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def model() -> None:
+    bugcrop.download("nano")  # once per cache: the CI keeps it between runs
 
 
 @pytest.fixture(scope="module")

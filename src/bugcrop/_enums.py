@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import cast
 
-__all__ = ["Device"]
+__all__ = ["Device", "parse_device"]
 
 
 class Device(StrEnum):
@@ -29,3 +30,22 @@ class Device(StrEnum):
     AUTO = "auto"
     CPU = "cpu"
     GPU = "gpu"
+
+
+def parse_device(value: Device | str) -> Device:
+    """Return the `Device` that ``value`` names: a `Device` or its name, such as ``"gpu"``.
+
+    Raises
+    ------
+    TypeError
+        If ``value`` is neither a `Device` nor a string.
+    ValueError
+        If the string names no device.
+    """
+    if not isinstance(cast("object", value), str):
+        raise TypeError(f"device must be a Device or a string, got {type(value).__name__}")
+    try:
+        return Device(value.strip().lower())
+    except ValueError:
+        choices = ", ".join(repr(d.value) for d in Device)
+        raise ValueError(f"unknown device {value!r}; use one of {choices}") from None

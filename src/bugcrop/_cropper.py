@@ -1,8 +1,8 @@
 """``Cropper``, the library's entry point: it ties the model, the detector and the results.
 
-Creating one finds the model (downloading it once), opens an ONNX Runtime session on the
-requested device and wraps it in a `Detector`. Processing reads each image, runs the
-detector and hands the detections to `build`, which makes the `Result`.
+Creating one opens the downloaded model on the requested device, wrapped in a `Detector`.
+Processing reads each image, runs the detector and hands the detections to `build`, which
+makes the `Result`.
 """
 
 from __future__ import annotations
@@ -16,19 +16,15 @@ import numpy as np
 from PIL import Image
 
 from bugcrop._background import Background
-from bugcrop._detector import Detector
 from bugcrop._enums import Device
 from bugcrop._imageio import Loaded, read_image
-from bugcrop._models._cache import cache_dir
-from bugcrop._models._download import ensure_model
-from bugcrop._models._registry import model_info
+from bugcrop._model import open_detector
+from bugcrop._models._registry import DEFAULT, model_info
 from bugcrop._results import Result, ResultStream, build
-from bugcrop._runtime._session import create_session
 from bugcrop._sources import Item, expand, is_image_input
 
 if TYPE_CHECKING:
-    from numpy.typing import NDArray
-
+    from bugcrop._detector import Detector
     from bugcrop._sources import ImageInput, Source
 
 __all__ = ["Cropper"]
@@ -48,9 +44,9 @@ def _number(name: str, value: object) -> float:
 class Cropper:
     """Find every organism in images and crop each one.
 
-    Creating a cropper picks the device, downloads the model on first use and loads it, so
-    errors show up here rather than in the middle of a batch. One instance can be shared
-    between threads.
+    Creating a cropper loads the model, which must be downloaded first with
+    `bugcrop.download`, so errors show up here rather than in the middle of a batch. One
+    instance can be shared between threads.
 
     Parameters
     ----------
@@ -73,8 +69,8 @@ class Cropper:
         For an argument of the wrong type or out of range.
     GPUUnavailableError
         For ``Device.GPU`` without a usable accelerator; the message says what to install.
-    ModelDownloadError
-        When the model is not in the cache and cannot be downloaded.
+    ModelNotFoundError
+        When the model is not downloaded yet.
 
     Examples
     --------
@@ -112,14 +108,7 @@ class Cropper:
             raise TypeError(f"square must be True or False, got {type(square).__name__}")
         self.square = square
 
-        info = model_info()
-        session = create_session(ensure_model(info), self.device, cache_dir())
-        name = session.get_inputs()[0].name
-
-        def run(x: NDArray[np.float32]) -> list[NDArray[np.float32]]:
-            return session.run(None, {name: x})
-
-        self._detector = Detector(run, info)
+        self._detector: Detector = open_detector(model_info(DEFAULT), self.device)
 
     def process(self, source: Source, *, skip_errors: bool = False) -> ResultStream:
         """Process one image or many, yielding their results in input order.

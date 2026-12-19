@@ -10,7 +10,7 @@ import pytest
 from onnx import TensorProto, helper, numpy_helper
 from PIL import Image
 
-from bugcrop import _cropper
+from bugcrop import _model
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,13 +51,13 @@ def constant_model(path: Path) -> Path:
 
 @pytest.fixture
 def fake_model(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make every Cropper load ``constant_model`` and cache nothing in the user's folders."""
+    """Make every model load ``constant_model`` and cache nothing in the user's folders."""
     model = constant_model(tmp_path_factory.mktemp("model") / "constant.onnx")
 
-    def ensure_model(_info: object) -> Path:
+    def cached_model(_info: object) -> Path:
         return model
 
-    monkeypatch.setattr(_cropper, "ensure_model", ensure_model)
+    monkeypatch.setattr(_model, "cached_model", cached_model)
     monkeypatch.setenv("BUGCROP_CACHE_DIR", str(tmp_path_factory.mktemp("cache")))
 
 

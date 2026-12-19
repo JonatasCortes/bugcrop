@@ -1,5 +1,15 @@
 # Python usage
 
+Download the model once (see [installation](installation.md#the-model-download)):
+
+```python
+import bugcrop
+
+bugcrop.download("nano")  # does nothing if it is already downloaded
+```
+
+Then create a `Cropper`:
+
 ```python
 from bugcrop import Background, Cropper, Device
 
@@ -12,9 +22,9 @@ cropper = Cropper(
 )
 ```
 
-Creating a `Cropper` downloads the model on first use (130 MB, once per machine) and loads
-it. Download or GPU problems are raised here, not in the middle of a batch. One cropper
-can be shared between threads.
+Creating a `Cropper` loads the model; it never downloads it. A missing model
+(`ModelNotFoundError`) or GPU problems are raised here, not in the middle of a batch. One
+cropper can be shared between threads.
 
 ## Processing images
 
@@ -71,8 +81,8 @@ for result in tqdm(cropper.process(paths), total=len(paths)):
     result.save_crops("crops/")
 ```
 
-Log messages, such as the model download, go to the standard `logging` logger named
-`"bugcrop"`.
+Log messages go to the standard `logging` logger named `"bugcrop"`. The model download
+always prints its progress to standard error.
 
 ## Results and crops
 
@@ -129,7 +139,7 @@ touching them costs almost nothing.
 | Variable | Effect |
 |---|---|
 | `BUGCROP_CACHE_DIR` | Where models are stored, instead of the per-user cache folder |
-| `BUGCROP_OFFLINE=1` | Never download; fail if the model is not in the cache |
 
-On clusters without internet access, run `bugcrop` once on a node that has access with
-`BUGCROP_CACHE_DIR` set to a shared folder, then set the same variable on the other nodes.
+On clusters without internet access, run `bugcrop download nano` once on a node that has
+access with `BUGCROP_CACHE_DIR` set to a shared folder, then set the same variable on the
+other nodes.

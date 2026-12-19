@@ -8,6 +8,22 @@ are versioned separately; every release notes which model it uses.
 
 ## [Unreleased]
 
+### Added
+
+- `bugcrop.download("nano")` and the `bugcrop download nano` command download the model,
+  showing the progress. A model already downloaded is not downloaded again, unless
+  `force=True` (`--force`) asks for it.
+- `bugcrop.load("nano", device="auto")` loads a downloaded model.
+- `ModelNotFoundError`, raised when a model is used before being downloaded.
+
+### Changed
+
+- The model is no longer downloaded on first use: download it explicitly first.
+
+### Removed
+
+- The `BUGCROP_OFFLINE` environment variable: only an explicit download uses the network.
+
 ## [0.1.0] - 2026-12-19
 
 First release.

@@ -66,7 +66,7 @@ def square(x: int, y: int, side: int, score: float = 0.9) -> Detection:
 
 @pytest.fixture
 def detector() -> Detector:
-    return Detector(blob_model, replace(model_info(), tile=200))
+    return Detector(blob_model, replace(model_info("nano"), tile=200))
 
 
 def test_single_pass_finds_the_organism(detector: Detector) -> None:

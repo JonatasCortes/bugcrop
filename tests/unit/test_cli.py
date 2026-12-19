@@ -1,4 +1,4 @@
-"""``bugcrop crop`` end to end, with the constant model of conftest.py."""
+"""``bugcrop crop`` and ``bugcrop download`` end to end, with the constant model of conftest.py."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import io
 import os
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,7 +17,8 @@ from bugcrop import ModelDownloadError, _cli
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
+
+    from bugcrop._models._registry import ModelInfo
 
 pytestmark = pytest.mark.usefixtures("fake_model")
 
@@ -147,12 +149,41 @@ def test_jpeg_cannot_be_transparent(tmp_path: Path, capsys: pytest.CaptureFixtur
 def test_model_errors_are_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def unavailable(_info: object) -> Path:
+    def not_downloaded(_info: object) -> None:
+        return None
+
+    monkeypatch.setattr("bugcrop._model.cached_model", not_downloaded)
+    assert _cli.main(["crop", "x.jpg", "-o", str(tmp_path)]) == 1
+    assert 'run "bugcrop download nano"' in capsys.readouterr().err
+
+
+def test_download(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[tuple[str, bool]] = []
+
+    def download_model(info: ModelInfo, *, force: bool = False) -> Path:
+        calls.append((info.name, force))
+        return Path(info.file)
+
+    monkeypatch.setattr("bugcrop._model.download_model", download_model)
+    assert _cli.main(["download", "nano"]) == 0
+    assert _cli.main(["download", "nano", "--force"]) == 0
+    assert calls == [("nano", False), ("nano", True)]
+
+    def fails(info: ModelInfo, *, force: bool = False) -> Path:
         raise ModelDownloadError("no network")
 
-    monkeypatch.setattr("bugcrop._cropper.ensure_model", unavailable)
-    assert _cli.main(["crop", "x.jpg", "-o", str(tmp_path)]) == 1
+    monkeypatch.setattr("bugcrop._model.download_model", fails)
+    assert _cli.main(["download", "nano"]) == 1
     assert "bugcrop: error: no network" in capsys.readouterr().err
+
+    def interrupted(info: ModelInfo, *, force: bool = False) -> Path:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("bugcrop._model.download_model", interrupted)
+    assert _cli.main(["download", "nano"]) == 130
+    with pytest.raises(SystemExit) as exit_info:
+        _cli.main(["download", "huge"])
+    assert exit_info.value.code == 2
 
 
 def test_interrupting_stops_cleanly(
