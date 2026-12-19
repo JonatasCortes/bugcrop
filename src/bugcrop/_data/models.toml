@@ -3,8 +3,7 @@
 
 [nano]
 file = "bugcrop-nano-1.onnx"
-# Set when the weights are published on the Hugging Face Hub.
-url = ""
+url = "https://huggingface.co/Jont1s/bugcrop-models/resolve/9822dc627ef44a6e7e906bf64daa31a0064cd50c/bugcrop-nano-1.onnx"
 sha256 = "61346b3075e17eb29720c95b8d096f088bc62bac16488622ba6772067bcd1fff"
 size = 129506767
 license = "CC-BY-NC-SA-4.0"
