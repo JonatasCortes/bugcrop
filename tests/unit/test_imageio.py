@@ -79,6 +79,8 @@ def test_unreadable_files_raise_image_read_error(tmp_path: Path) -> None:
     with pytest.raises(ImageReadError) as caught:
         read_image(tmp_path / "missing.png")
     assert isinstance(caught.value, OSError)
+    assert caught.value.filename == str(tmp_path / "missing.png")
+    assert str(caught.value).startswith("cannot read")
 
 
 def test_huge_images_explain_the_pixel_limit(

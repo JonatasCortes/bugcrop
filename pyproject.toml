@@ -24,7 +24,7 @@ keywords = [
     "onnx",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: MacOS",
@@ -45,8 +45,8 @@ dependencies = [
     "onnxruntime>=1.20",
 ]
 
-[project.optional-dependencies]
-heic = ["pillow-heif>=0.16"]
+[project.scripts]
+bugcrop = "bugcrop._cli:main"
 
 [project.urls]
 Homepage = "https://github.com/JonatasCortes/bugcrop"
