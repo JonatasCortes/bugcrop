@@ -9,12 +9,8 @@
 *.tif  binary
 *.tiff binary
 *.webp binary
-*.heic binary
 *.bmp  binary
 *.gif  binary
-
-# Keep notebooks diffable as text
-*.ipynb text eol=lf
 
 # Lockfile: collapsed by default in GitHub diffs
 uv.lock linguist-generated=true

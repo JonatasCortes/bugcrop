@@ -82,19 +82,9 @@ dev = [
     "nox>=2025.5",
     "pre-commit>=4.0",
 ]
-# The internal training package (PyTorch included) in the development environment, so the
-# editor resolves and type-checks ``training/`` the way ``nox -s training`` does. Neither
-# CI nor nox installs default groups.
-training = ["bugcrop-train"]
 
 [tool.uv]
-default-groups = ["dev", "training"]
-
-[tool.uv.sources]
-bugcrop-train = { workspace = true }
-
-[tool.uv.workspace]
-members = ["training"]
+default-groups = ["dev"]
 
 # --------------------------------------------------------------------------- #
 # Build
@@ -129,7 +119,7 @@ include = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests", "training/src", "training/tests"]
+src = ["src", "tests"]
 extend-exclude = ["src/bugcrop/_version.py"]
 
 [tool.ruff.lint]
@@ -163,10 +153,6 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
 "noxfile.py" = ["D"]
-# Internal, never-published training pipeline: docstrings optional, subprocess and
-# non-cryptographic random sampling allowed.
-"training/**" = ["D1", "S311", "S603", "S607"]
-"training/tests/**" = ["D", "S101"]
 
 # --------------------------------------------------------------------------- #
 # Mypy
@@ -186,7 +172,7 @@ mypy_path = "typings"
 # --------------------------------------------------------------------------- #
 
 [tool.pyright]
-include = ["src", "tests", "noxfile.py", "training"]
+include = ["src", "tests", "noxfile.py"]
 # No pythonVersion: pyright follows the interpreter it analyzes, so it reads each numpy
 # release's stubs with the Python they were written for (CI runs it on 3.11).
 typeCheckingMode = "strict"

@@ -21,11 +21,9 @@ nox.options.sessions = ["lint", "typecheck", "tests"]
 LIBRARY_PATHS = ["src", "tests", "noxfile.py"]
 
 
-def _sync(session: nox.Session, *groups: str, all_packages: bool = False) -> None:
+def _sync(session: nox.Session, *groups: str) -> None:
     """Install the locked project plus the given dependency groups into the session venv."""
     args = ["uv", "sync", "--locked", "--no-default-groups"]
-    if all_packages:
-        args.append("--all-packages")
     for group in groups:
         args += ["--group", group]
     session.run_install(
@@ -63,15 +61,6 @@ def typecheck(session: nox.Session) -> None:
     _sync(session, "lint", "test", "dev")
     session.run("mypy")
     session.run("pyright", *LIBRARY_PATHS)
-
-
-@nox.session(python=PYTHONS[0])
-def training(session: nox.Session) -> None:
-    """Type-check and test the internal training package (installs PyTorch)."""
-    _sync(session, "lint", "test", all_packages=True)
-    session.run("mypy", "training")
-    session.run("pyright", "training")
-    session.run("pytest", "training/tests", *session.posargs)
 
 
 @nox.session(python=PYTHONS[0])
