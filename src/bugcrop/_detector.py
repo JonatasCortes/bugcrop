@@ -1,13 +1,14 @@
-"""Find the organisms in an image with the model.
+"""Find the organisms in an image with the model, in two steps.
 
-One pass resizes the image to the model's input and decodes every query above the
-threshold: its box, its score, and its mask as a probability per pixel, upsampled only
-inside the box. The full detection, which is what the library always runs, adds:
+**Candidates** (`Detector.candidates`). One pass resizes the image to the model's input
+and decodes every query scoring at least ``FLOOR``: its box, its score, and its mask as a
+probability per pixel, upsampled only inside the box. Images with a side above 1.5 tiles
+are also searched in overlapping tiles at full resolution, where small organisms (drawers,
+trays, traps) are large enough to see; detections touching a tile's inner edge are dropped,
+since the organism continues in the next tile, where it is whole. Duplicates are dropped.
 
-* **Tiles**: images with a side above 1.5 tiles are also searched in overlapping tiles at
-  full resolution, where small organisms (drawers, trays, traps) are large enough to see.
-  Detections touching a tile's inner edge are dropped: the organism continues in the next
-  tile, where it is whole.
+**Selection** (`Detector.select`), for the candidates someone keeps:
+
 * **Window refinement**: each organism is segmented again in a window around it, where it
   fills more of the model's input, so legs and antennae come out sharper. The window is
   never under half the input (enlarged further, a small organism looks like nothing the
@@ -17,7 +18,8 @@ inside the box. The full detection, which is what the library always runs, adds:
   pixel goes to the most confident organism covering it, and specks are dropped. Organisms
   touching the image edge are kept: a photo of a single specimen may well touch it.
 
-On 233 hand-reviewed images that were not used in training, this reaches a mask AP of 78,
+Refining costs one more pass per organism, so it runs only on the candidates kept. On 233
+hand-reviewed images that were not used in training, both steps reach a mask AP of 78,
 against 55 for the single pass alone.
 """
 
@@ -25,7 +27,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 import numpy as np
 from PIL import Image
@@ -40,7 +42,11 @@ if TYPE_CHECKING:
 
     from bugcrop._models._registry import ModelInfo
 
-__all__ = ["Detection", "Detector"]
+__all__ = ["FLOOR", "Detection", "Detector", "settle"]
+
+K = TypeVar("K")
+
+FLOOR = 0.1  # lowest score of a candidate; below it, no organism in the reference set
 
 MIN_AREA = 16  # pixels; smaller masks are specks
 EDGE = 2  # pixels from a tile's edge that count as touching it
@@ -48,7 +54,6 @@ TILE_ABOVE = 1.5  # tiles start when a side exceeds this many tiles
 TILE_OVERLAP = 0.25
 DUPLICATE_IOU = 0.5
 PART_OF = 0.9  # share of a mask inside a more confident one that makes it a part of it
-REFINE_ABOVE = 0.25  # refining costs a pass per organism; skip the hopeless ones
 REFINE_CANDIDATES = 0.05  # in the window, the refined mask may come from a weak query
 REFINE_AGREE = 0.5
 REFINE_REACH = 0.1  # how far, as a share of the box diagonal, a refined mask may grow
@@ -144,12 +149,12 @@ def suppress(found: list[Detection]) -> list[Detection]:
     return kept
 
 
-def exclusive(found: list[Detection]) -> list[Detection]:
-    """Give every pixel to the most confident organism covering it."""
-    out: list[Detection] = []
-    for d in sorted(found, key=lambda d: d.score, reverse=True):
+def exclusive(found: list[tuple[K, Detection]]) -> list[tuple[K, Detection]]:
+    """Give every pixel to the most confident organism covering it; keys follow their own."""
+    out: list[tuple[K, Detection]] = []
+    for key, d in sorted(found, key=lambda pair: pair[1].score, reverse=True):
         alpha = d.alpha
-        for other in out:
+        for _, other in out:
             region = _overlap(d.box, other.box)
             if region is None:
                 continue
@@ -165,8 +170,18 @@ def exclusive(found: list[Detection]) -> list[Detection]:
             view[taken] = 0.0
         kept = d if alpha is d.alpha else trimmed(alpha, d.score, d.box.x0, d.box.y0)
         if kept is not None:
-            out.append(kept)
+            out.append((key, kept))
     return out
+
+
+def settle(found: list[tuple[K, Detection]]) -> list[tuple[K, Detection]]:
+    """Clean up refined organisms: no duplicates, no shared pixels, no specks; best first.
+
+    Each organism comes with a key, such as its rank, that stays with it.
+    """
+    kept = {id(d) for d in suppress([d for _, d in found])}
+    pairs = exclusive([(key, d) for key, d in found if id(d) in kept])
+    return [(key, d) for key, d in pairs if d.area >= MIN_AREA]
 
 
 def tiles(width: int, height: int, size: int) -> list[BBox]:
@@ -225,20 +240,26 @@ class Detector:
         self.mean = np.array(info.mean, dtype=np.float32)
         self.std = np.array(info.std, dtype=np.float32)
 
-    def detect(self, image: Image.Image, threshold: float) -> list[Detection]:
-        """Every organism in ``image`` (RGB) scoring at least ``threshold``, best first."""
+    def candidates(self, image: Image.Image) -> list[Detection]:
+        """Everything in ``image`` (RGB) that may be an organism, best first, unrefined."""
         width, height = image.size
-        found = self.single(image, threshold)
+        found = self.single(image, FLOOR)
         if max(width, height) > TILE_ABOVE * self.tile:
             for window in tiles(width, height, self.tile):
-                for d in self.single(image.crop(window), threshold):
+                for d in self.single(image.crop(window), FLOOR):
                     shifted = d.shifted(window.x0, window.y0)
                     if not touches_inner_edge(shifted, window, width, height):
                         found.append(shifted)
-            found = suppress(found)
-        found = [self._refined(image, d) if d.score >= REFINE_ABOVE else d for d in found]
-        found = [d for d in exclusive(suppress(found)) if d.area >= MIN_AREA]
-        return sorted(found, key=lambda d: d.score, reverse=True)
+        return [d for d in suppress(found) if d.area >= MIN_AREA]
+
+    def refine(self, image: Image.Image, d: Detection) -> Detection:
+        """``d`` segmented again in a window around it, or ``d`` if that does not agree."""
+        return self._refined(image, d)
+
+    def detect(self, image: Image.Image, threshold: float) -> list[Detection]:
+        """Every organism in ``image`` (RGB) scoring at least ``threshold``, best first."""
+        chosen = [d for d in self.candidates(image) if d.score >= threshold]
+        return [d for _, d in settle([(0, self.refine(image, d)) for d in chosen])]
 
     def single(self, image: Image.Image, threshold: float) -> list[Detection]:
         """One forward pass over the whole of ``image``; detections in its coordinates."""

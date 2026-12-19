@@ -120,11 +120,12 @@ def test_suppress_drops_duplicates_and_parts() -> None:
 def test_exclusive_gives_each_pixel_to_the_most_confident() -> None:
     strong = square(0, 0, 10, 0.9)
     weak = square(5, 0, 10, 0.6)
-    a, b = exclusive([weak, strong])
-    assert a is strong
+    (ka, a), (kb, b) = exclusive([("weak", weak), ("strong", strong)])
+    assert (ka, a) == ("strong", strong)
+    assert kb == "weak"  # the key follows the trimmed organism
     assert b.box == BBox(10, 0, 15, 10)  # trimmed to what is left
     hidden = square(2, 2, 4, 0.5)
-    assert exclusive([strong, hidden]) == [strong]
+    assert exclusive([(1, strong), (2, hidden)]) == [(1, strong)]
 
 
 def test_trimmed() -> None:

@@ -15,6 +15,14 @@ are versioned separately; every release notes which model it uses.
   `force=True` (`--force`) asks for it.
 - `bugcrop.load("nano", device="auto")` loads a downloaded model.
 - `ModelNotFoundError`, raised when a model is used before being downloaded.
+- `Model.detect(image)` returns a `Photo` with every `candidate` the model saw (score at
+  least 0.1), most confident first, so a photo where nothing passes the threshold still
+  shows how close it came. `Model.detect_many(source)` does the same for folders and lists,
+  in input order, reading images ahead in threads.
+- `Candidates.filter(threshold, keep_best=False)` keeps the organisms scoring at least
+  `threshold` and refines only those; `keep_best=True` also keeps the most confident one
+  when nothing passes. Each `Organism` has its `index` (rank in the photo, from 1),
+  `score`, `bbox` and `mask`.
 
 ### Changed
 

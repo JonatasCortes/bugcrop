@@ -22,6 +22,7 @@ from bugcrop._errors import (
 )
 from bugcrop._geometry import BBox
 from bugcrop._model import Model, download, load
+from bugcrop._photo import Candidates, Organism, Photo, PhotoStream
 from bugcrop._results import Crop, Result, ResultStream
 from bugcrop._version import __version__
 
@@ -31,6 +32,7 @@ __all__ = [
     "BBox",
     "Background",
     "BugcropError",
+    "Candidates",
     "Crop",
     "Cropper",
     "Device",
@@ -39,6 +41,9 @@ __all__ = [
     "Model",
     "ModelDownloadError",
     "ModelNotFoundError",
+    "Organism",
+    "Photo",
+    "PhotoStream",
     "Result",
     "ResultStream",
     "__version__",
