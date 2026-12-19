@@ -119,6 +119,8 @@ def _download(info: ModelInfo, path: Path, manual: str) -> None:
             digest = _fetch(info.url, part, lock)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             wait = retry_after(error, attempt)
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()  # it holds the server's response open
             if wait is None or attempt == ATTEMPTS - 1:
                 part.unlink(missing_ok=True)
                 raise ModelDownloadError(explain(error, info.url, manual)) from error
