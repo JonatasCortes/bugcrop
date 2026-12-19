@@ -17,7 +17,11 @@ are versioned separately; every release notes which model versions it uses.
   (`BUGCROP_CACHE_DIR`, `BUGCROP_OFFLINE`); GPU selection that fails loudly, with the
   command to install a GPU runtime; a warning when several ONNX Runtime packages conflict.
 - The Nano detector, published on the Hugging Face Hub: one pass, tiles for large images
-  and window refinement, with soft masks, one organism per pixel and an option to drop
-  organisms touching the image edge.
+  and window refinement, with soft masks and one organism per pixel. Organisms touching
+  the image edge are kept.
 - Crop windows that never cut the organism, with exact padding when the background is
   replaced, and crops with the background kept, transparent or a solid color.
+- `Cropper`, with `process` (a file, a folder walked recursively, images in memory or an
+  iterable of them; results in input order, unreadable images optionally skipped) and
+  `process_one`; `Result` and `Crop`, which save crops in the source's format with its
+  ICC profile, DPI and EXIF, mirroring the input's subfolders.
