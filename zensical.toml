@@ -12,6 +12,8 @@ site_dir = "site"
 nav = [
   { "Home" = "index.md" },
   { "Installation" = "installation.md" },
+  { "Python usage" = "usage.md" },
+  { "Command line" = "cli.md" },
   { "API reference" = "reference/api.md" },
   { "Changelog" = "changelog.md" },
 ]

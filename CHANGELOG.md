@@ -25,3 +25,7 @@ are versioned separately; every release notes which model versions it uses.
   iterable of them; results in input order, unreadable images optionally skipped) and
   `process_one`; `Result` and `Crop`, which save crops in the source's format with its
   ICC profile, DPI and EXIF, mirroring the input's subfolders.
+- The `bugcrop crop` command (also `python -m bugcrop`), which writes a `manifest.csv`
+  describing every crop, image without organisms and unreadable image.
+- User guide pages for the Python API and the command line, and end-to-end tests with the
+  real model on public-domain photos, run in CI and on every platform before a release.

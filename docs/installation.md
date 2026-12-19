@@ -14,16 +14,25 @@
     uv add bugcrop
     ```
 
-This is all most users need. On Apple Silicon Macs the default installation already uses
-the GPU and the Neural Engine. On other machines it runs on the CPU.
+This is all most users need: `bugcrop` runs on the CPU by default, on every machine.
 
-## Optional extras
+The first time a `Cropper` is created (or `bugcrop crop` runs), the model is downloaded
+(130 MB) into a per-user cache folder, and checked before use. To store it elsewhere, or to
+work offline, see the [environment variables](usage.md#environment-variables).
 
-| Extra | Adds | Install |
-|---|---|---|
-| `heic` | Reading `.heic` / `.heif` photos (iPhone) | `pip install "bugcrop[heic]"` |
+## Model license
+
+The code is under the Apache License 2.0. The model weights, downloaded separately from the
+[Hugging Face Hub](https://huggingface.co/Jont1s/bugcrop-models), are under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), because part of the
+training data carries that license: they are intended for academic and other
+non-commercial use.
 
 ## GPU acceleration
+
+Pass `device=Device.GPU` (or `--device gpu`) to use an accelerator. On a laptop CPU the
+model processes roughly one image per second, so a GPU mostly pays off for large
+collections.
 
 The inference runtime comes in separate packages for each kind of accelerator, and only one
 of them can be installed at a time. To use a GPU on Windows or Linux, replace the default
@@ -45,7 +54,8 @@ runtime:
 
 === "Apple Silicon (macOS)"
 
-    Nothing to do: the default installation already includes GPU support.
+    Nothing to install: the default runtime already includes CoreML. On Apple Silicon
+    laptops the CPU is usually as fast for this model, which is why it is the default.
 
 !!! tip "Not sure what your machine supports?"
     If you request the GPU and no usable accelerator is found, `bugcrop` raises an error that

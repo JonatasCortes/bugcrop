@@ -7,9 +7,15 @@ them and, optionally, replaces the background, so that each crop shows a single 
 It works the same way on one image or on a whole collection, on a laptop CPU or on a
 high-end GPU.
 
-!!! warning "Work in progress"
-    `bugcrop` is under active development and has not been released yet. The API described
-    in these pages may still change before version 0.1.0.
+```bash
+pip install bugcrop
+bugcrop crop photos/ -o crops/
+```
+
+!!! note "Early release"
+    This is version 0.x: the API may still change between minor versions, and every change
+    is listed in the [changelog](changelog.md). Start with the [installation](installation.md),
+    then [Python usage](usage.md) or the [command line](cli.md).
 
 ## What counts as an organism
 
@@ -34,8 +40,9 @@ organism mask.
 
 ## Highlights
 
-- One interface for single images and large batches, processed lazily with constant memory.
-- Quality levels from fast CPU inference to maximum-accuracy GPU inference.
+- One interface for single images and large batches, processed lazily with bounded memory.
+- Small organisms in large images found by also looking at overlapping tiles, and each
+  mask refined in a close-up window.
 - Square crops with configurable padding that never cut the organism.
 - Background kept, made transparent, or replaced by a colour, with one organism per crop.
 - Three runtime dependencies: `numpy`, `Pillow` and `onnxruntime`. No PyTorch.
