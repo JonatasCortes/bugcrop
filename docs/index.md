@@ -1,49 +1,58 @@
 # bugcrop
 
-**Detect insects and other small invertebrates in images and crop each one.**
+**Find every insect (and other small invertebrate) in your photos and save each one as its
+own image.**
 
-`bugcrop` finds every insect-like organism in an image, makes a padded crop around each of
-them and, optionally, replaces the background, so that each crop shows a single organism.
-It works the same way on one image or on a whole collection, on a laptop CPU or on a
-high-end GPU.
+![Two photos, a pinned bee and a caterpillar on a post, each followed by its crop with the background kept, replaced by white and made transparent](assets/example.jpg)
+
+`bugcrop` is a Python library and a command-line tool for people who work with many photos
+of small animals: natural history collections, field surveys, lab work. Give it a photo or
+a folder of photos and it finds every organism, crops each one into its own image with a
+margin you choose and, if you want, replaces the background with white, black, any colour
+or transparency. It runs on an ordinary laptop, on Windows, macOS and Linux.
 
 ```bash
 pip install bugcrop
 bugcrop crop photos/ -o crops/
 ```
 
+## Where to start
+
+- **[Installation](installation.md)**: one `pip install`, plus optional GPU support.
+- **[Command line](cli.md)**: crop a folder of photos without writing any code.
+- **[Python usage](usage.md)**: use `bugcrop` from your own scripts and notebooks.
+- **[How it works](how-it-works.md)**: what the model does, what it was trained on, and
+  how well it does on each kind of photo.
+- **[API reference](reference/api.md)**: every public class and function.
+
 !!! note "Early release"
-    This is version 0.x: the API may still change between minor versions, and every change
-    is listed in the [changelog](changelog.md). Start with the [installation](installation.md),
-    then [Python usage](usage.md) or the [command line](cli.md).
+    This is version 0.x: the interface may still change between minor versions, and
+    every change is listed in the [changelog](changelog.md).
 
 ## What counts as an organism
 
-`bugcrop` uses a single class and never classifies taxonomically. It targets anything that
-looks like a "bug":
+`bugcrop` has a single category, "organism", and never identifies species. It looks for
+anything that looks like a "bug":
 
-- **all arthropods**: insects, spiders, scorpions, mites, harvestmen, centipedes,
-  millipedes, woodlice, crabs, shrimps, crayfish;
-- **gastropods**, with or without the animal: slugs, snails, empty shells;
-- **annelids** and other macroscopic worms: earthworms, leeches, flatworms;
+- **arthropods**: insects, spiders, scorpions, mites, harvestmen, centipedes, millipedes,
+  woodlice, crabs, shrimps, crayfish;
+- **gastropods**: slugs, snails and empty shells;
+- **worms**: earthworms, leeches, flatworms;
 - every life stage except eggs (larvae, caterpillars, nymphs, pupae, cocoons, adults),
-  and exuviae.
+  and moulted skins.
 
-Pins, labels, scale bars and colour charts in collection images are never part of a crop's
-organism mask.
+Pins, labels, scale bars and colour charts in collection photos are not part of the
+organism: they disappear with the background when you replace it.
 
-## Designed for
+## Good to know
 
-- **Natural history collections**: pinned specimens with labels, drawers, bulk samples.
-- **Field photos** with varied backgrounds.
-- **Traps** (sticky and light traps), **stereo microscope** and **lab** images.
+- The first run downloads the model (130 MB) once; after that `bugcrop` works offline.
+- It takes about one second per photo on a laptop CPU.
+- It is most reliable on lab photos, field photos and collection drawers, and least
+  reliable on sticky traps and on groups other than insects and spiders: see
+  [how well it does](how-it-works.md#how-well-it-does).
+- The code is free for any use (Apache 2.0); the model weights are for non-commercial use
+  (CC BY-NC-SA 4.0).
 
-## Highlights
-
-- One interface for single images and large batches, processed lazily with bounded memory.
-- Small organisms in large images found by also looking at overlapping tiles, and each
-  mask refined in a close-up window.
-- Square crops with configurable padding that never cut the organism.
-- Background kept, made transparent, or replaced by a colour, with one organism per crop.
-- Three runtime dependencies: `numpy`, `Pillow` and `onnxruntime`. No PyTorch.
-- Windows, macOS and Linux.
+Example photos: public domain (CC0), by BSW; A.R. Morphew and by kristinpiston, via
+[GBIF](https://www.gbif.org/).

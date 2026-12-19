@@ -17,8 +17,8 @@ body:
     attributes:
       label: Image source
       options:
-        - Pinned specimen / collection
-        - Drawer or bulk sample
+        - Pinned specimen
+        - Collection drawer or bulk sample
         - Field photo
         - Trap (sticky, light…)
         - Stereo microscope / lab
@@ -36,5 +36,5 @@ body:
     id: settings
     attributes:
       label: Settings used
-      description: Quality level, threshold and any other parameters.
+      description: The options you used (threshold, padding, background, device), as code or as the command line.
       render: python

@@ -14,6 +14,7 @@ nav = [
   { "Installation" = "installation.md" },
   { "Python usage" = "usage.md" },
   { "Command line" = "cli.md" },
+  { "How it works" = "how-it-works.md" },
   { "API reference" = "reference/api.md" },
   { "Changelog" = "changelog.md" },
 ]

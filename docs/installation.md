@@ -15,10 +15,32 @@
     ```
 
 This is all most users need: `bugcrop` runs on the CPU by default, on every machine.
+To check the installation:
+
+```bash
+bugcrop --version
+```
+
+## The model download
 
 The first time a `Cropper` is created (or `bugcrop crop` runs), the model is downloaded
-(130 MB) into a per-user cache folder, and checked before use. To store it elsewhere, or to
-work offline, see the [environment variables](usage.md#environment-variables).
+(130 MB) and its checksum verified. It is stored once per user, in:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\bugcrop\Cache` |
+| macOS | `~/Library/Caches/bugcrop` |
+| Linux | `$XDG_CACHE_HOME/bugcrop`, or `~/.cache/bugcrop` |
+
+To store it elsewhere, or to make sure `bugcrop` never uses the network, see the
+[environment variables](usage.md#environment-variables). Several processes started at
+once (on a computing cluster, for example) share a single download safely.
+
+If the download fails, the error message gives the address of the file and the folder to
+put it in, so you can download it by hand. Behind a proxy, set the usual `HTTPS_PROXY`
+environment variable. On macOS with Python from python.org, a certificate error means
+Python's certificates are not installed yet: run *Install Certificates.command* from the
+Python folder in Applications.
 
 ## Model license
 
