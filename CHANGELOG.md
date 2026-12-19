@@ -16,5 +16,8 @@ are versioned separately; every release notes which model versions it uses.
 - Model download into a per-system cache, checked by sha256 and safe for parallel jobs
   (`BUGCROP_CACHE_DIR`, `BUGCROP_OFFLINE`); GPU selection that fails loudly, with the
   command to install a GPU runtime; a warning when several ONNX Runtime packages conflict.
+- The Nano detector, published on the Hugging Face Hub: one pass, tiles for large images
+  and window refinement, with soft masks, one organism per pixel and an option to drop
+  organisms touching the image edge.
 - Crop windows that never cut the organism, with exact padding when the background is
   replaced, and crops with the background kept, transparent or a solid color.
