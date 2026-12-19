@@ -12,3 +12,6 @@ are versioned separately; every release notes which model versions it uses.
 
 - Project skeleton: packaging, development tooling and CI on Windows, macOS and Linux.
 - Documentation site, contribution guidelines and release workflow.
+- Public types: `Quality`, `Device`, `Background`, `BBox` and the exceptions.
+- Crop windows that never cut the organism, with exact padding when the background is
+  replaced, and crops with the background kept, transparent or a solid color.
