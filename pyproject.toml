@@ -68,6 +68,7 @@ test = [
 lint = [
     "ruff>=0.9",
     "mypy>=1.14",
+    "pyright[nodejs]>=1.1.414",
 ]
 docs = [
     "zensical>=0.1.6",
@@ -83,6 +84,9 @@ dev = [
 
 [tool.uv]
 default-groups = ["dev"]
+
+[tool.uv.workspace]
+members = ["training"]
 
 # --------------------------------------------------------------------------- #
 # Build
@@ -117,7 +121,7 @@ include = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "training/src", "training/tests"]
 extend-exclude = ["src/bugcrop/_version.py"]
 
 [tool.ruff.lint]
@@ -151,6 +155,10 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
 "noxfile.py" = ["D"]
+# Internal, never-published training pipeline: docstrings optional, subprocess and
+# non-cryptographic random sampling allowed.
+"training/**" = ["D1", "S311", "S603", "S607"]
+"training/tests/**" = ["D", "S101"]
 
 # --------------------------------------------------------------------------- #
 # Mypy
@@ -162,6 +170,19 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 files = ["src", "tests", "noxfile.py"]
+# Local stubs for dependencies that ship no type information (see typings/).
+mypy_path = "typings"
+
+# --------------------------------------------------------------------------- #
+# Pyright (also what VS Code's Pylance reads, so the editor and CI agree)
+# --------------------------------------------------------------------------- #
+
+[tool.pyright]
+include = ["src", "tests", "noxfile.py", "training"]
+# No pythonVersion: pyright follows the interpreter it analyzes, so it reads each numpy
+# release's stubs with the Python they were written for (CI runs it on 3.11).
+typeCheckingMode = "strict"
+stubPath = "typings"
 
 # --------------------------------------------------------------------------- #
 # Pytest / coverage
