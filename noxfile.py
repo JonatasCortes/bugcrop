@@ -42,6 +42,13 @@ def tests(session: nox.Session) -> None:
     session.run("pytest", "--cov", "--cov-report=term", *session.posargs)
 
 
+@nox.session(python=PYTHONS[-1])
+def e2e(session: nox.Session) -> None:
+    """Run the end-to-end tests with the real model (downloads it on first run)."""
+    _sync(session, "test")
+    session.run("pytest", "-m", "slow", "tests/e2e", *session.posargs)
+
+
 @nox.session(python=PYTHONS[0])
 def lint(session: nox.Session) -> None:
     """Check formatting and lint rules."""
