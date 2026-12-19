@@ -118,12 +118,12 @@ def _rgb(image: Image.Image) -> Image.Image:
         return image
     if image.mode.startswith("I;16") or image.mode == "I":
         values = np.asarray(image, dtype=np.float64)
-        top = 65535.0 if image.mode != "I" or values.max() > 255 else 255.0
+        top = 65535.0 if image.mode != "I" or float(np.max(values)) > 255 else 255.0
         gray = np.clip(np.round(values * 255.0 / top), 0, 255).astype(np.uint8)
         return Image.fromarray(gray, "L").convert("RGB")
     if image.mode == "F":
         values = np.asarray(image, dtype=np.float64)
-        top = 1.0 if values.max() <= 1.0 else values.max()
+        top = max(1.0, float(np.max(values)))
         gray = np.clip(np.round(values * 255.0 / top), 0, 255).astype(np.uint8)
         return Image.fromarray(gray, "L").convert("RGB")
     if image.mode in {"P", "PA"}:

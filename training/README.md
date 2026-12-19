@@ -10,7 +10,7 @@ so the same code runs locally, on Kaggle and on Colab, on Windows, macOS and Lin
 ## Setup
 
 ```bash
-uv sync --all-packages      # library + dev tools + this package (PyTorch, rfdetr, transformers…)
+uv sync                     # library + dev tools + this package (PyTorch, rfdetr, transformers…)
 uv run bugcrop-train --help
 ```
 

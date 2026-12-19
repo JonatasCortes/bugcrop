@@ -448,6 +448,9 @@ test = [
     { name = "pytest" },
     { name = "pytest-cov" },
 ]
+training = [
+    { name = "bugcrop-train" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -487,6 +490,7 @@ test = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
 ]
+training = [{ name = "bugcrop-train", editable = "training" }]
 
 [[package]]
 name = "bugcrop-train"
