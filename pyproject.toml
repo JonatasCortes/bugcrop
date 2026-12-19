@@ -82,9 +82,16 @@ dev = [
     "nox>=2025.5",
     "pre-commit>=4.0",
 ]
+# The internal training package (PyTorch included) in the development environment, so the
+# editor resolves and type-checks ``training/`` the way ``nox -s training`` does. Neither
+# CI nor nox installs default groups.
+training = ["bugcrop-train"]
 
 [tool.uv]
-default-groups = ["dev"]
+default-groups = ["dev", "training"]
+
+[tool.uv.sources]
+bugcrop-train = { workspace = true }
 
 [tool.uv.workspace]
 members = ["training"]

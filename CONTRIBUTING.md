@@ -22,7 +22,7 @@ The project uses [uv](https://docs.astral.sh/uv/) for environments and
 ```bash
 git clone https://github.com/JonatasCortes/bugcrop.git
 cd bugcrop
-uv sync                       # creates .venv with the library and all dev tools
+uv sync                       # .venv with the library, the dev tools and training/ (PyTorch)
 uv run pre-commit install     # format and lint on every commit
 ```
 

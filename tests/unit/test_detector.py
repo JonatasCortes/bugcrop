@@ -12,7 +12,6 @@ from bugcrop._detector import (
     Detector,
     exclusive,
     mask_iou,
-    on_edge,
     suppress,
     tiles,
     touches_inner_edge,
@@ -104,10 +103,8 @@ def test_refinement_sharpens_a_small_organism(detector: Detector) -> None:
     assert mask_iou(refined, truth) > 0.9
 
 
-def test_edge_organisms_are_optional(detector: Detector) -> None:
-    image = scene((300, 300), (0, 100, 50))
-    assert detector.detect(image, 0.5) == []
-    assert len(detector.detect(image, 0.5, include_partial=True)) == 1
+def test_organisms_touching_the_edge_are_kept(detector: Detector) -> None:
+    assert len(detector.detect(scene((300, 300), (0, 100, 50)), 0.5)) == 1
 
 
 def test_suppress_drops_duplicates_and_parts() -> None:
@@ -130,7 +127,7 @@ def test_exclusive_gives_each_pixel_to_the_most_confident() -> None:
     assert exclusive([strong, hidden]) == [strong]
 
 
-def test_trimmed_and_edges() -> None:
+def test_trimmed() -> None:
     alpha = np.zeros((10, 10), np.float32)
     alpha[3:5, 4:8] = 0.9
     d = trimmed(alpha, 0.7, 100, 200)
@@ -139,9 +136,6 @@ def test_trimmed_and_edges() -> None:
     assert d.area == 8
     assert d.soft.box == d.box
     assert trimmed(np.zeros((3, 3), np.float32), 0.7, 0, 0) is None
-    assert on_edge(square(0, 10, 5), 100, 100)
-    assert on_edge(square(10, 10, 89), 100, 100)
-    assert not on_edge(square(10, 10, 5), 100, 100)
 
 
 def test_tiles_cover_the_image() -> None:
