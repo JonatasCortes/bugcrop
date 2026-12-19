@@ -13,15 +13,14 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 import bugcrop
-from bugcrop import Background, Cropper
 
 ROOT = Path(__file__).resolve().parents[2]
 PHOTOS = [ROOT / "tests/e2e/data/pinned-bee.jpg", ROOT / "tests/e2e/data/field-caterpillar.jpg"]
 COLUMNS = [
     ("Original photo", None),
-    ("Background.KEEP", Background.KEEP),
-    ("Background.WHITE", Background.WHITE),
-    ("Background.TRANSPARENT", Background.TRANSPARENT),
+    ('background="keep"', "keep"),
+    ('background="white"', "white"),
+    ('background="transparent"', "transparent"),
 ]
 ROW, GAP, MARGIN, TITLE = 240, 16, 24, 40  # pixels
 
@@ -48,16 +47,17 @@ def on_checkerboard(image: Image.Image, cell: int = 12) -> Image.Image:
 def main() -> None:
     """Crop each photo with each background and lay the results out in a grid."""
     bugcrop.download("nano")
-    croppers = {bg: Cropper(background=bg, padding=0.15) for _, bg in COLUMNS if bg}
+    model = bugcrop.load("nano")
     rows: list[list[Image.Image]] = []
-    for photo in PHOTOS:
+    for path in PHOTOS:
+        photo = model.detect(path)
+        organism = photo.candidates.filter(0.5)[0]
         cells: list[Image.Image] = []
         for _, background in COLUMNS:
             if background is None:
-                cells.append(fit(Image.open(photo).convert("RGB"), ROW))
+                cells.append(fit(photo.image, ROW))
                 continue
-            crop = croppers[background].process_one(photo).crops[0].image
-            crop = fit(crop, ROW)
+            crop = fit(organism.crop(padding=0.15, background=background).image, ROW)
             cells.append(on_checkerboard(crop) if crop.mode == "RGBA" else crop)
         rows.append(cells)
 
