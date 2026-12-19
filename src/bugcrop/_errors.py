@@ -1,0 +1,27 @@
+"""Exceptions raised by bugcrop."""
+
+from __future__ import annotations
+
+__all__ = ["BugcropError", "GPUUnavailableError", "ImageReadError", "ModelDownloadError"]
+
+
+class BugcropError(Exception):
+    """Base class of every error raised by bugcrop."""
+
+
+class GPUUnavailableError(BugcropError):
+    """``Device.GPU`` was requested, but no usable accelerator was found.
+
+    The message includes the command that installs a runtime with GPU support on this machine.
+    """
+
+
+class ModelDownloadError(BugcropError):
+    """A model could not be downloaded, failed its checksum, or is missing in offline mode.
+
+    The message includes the URL and the path where the file can be placed by hand.
+    """
+
+
+class ImageReadError(BugcropError, OSError):
+    """An image file could not be read or decoded."""
