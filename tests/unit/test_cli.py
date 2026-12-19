@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -188,9 +189,11 @@ def test_progress_is_drawn_only_on_a_terminal() -> None:
 
 
 def test_the_command_and_module_run() -> None:
+    # Python 3.14's argparse colors its help when FORCE_COLOR is set, as it is in CI.
+    env = {k: v for k, v in os.environ.items() if k != "FORCE_COLOR"} | {"NO_COLOR": "1"}
     for command in (["-m", "bugcrop", "--version"], ["-m", "bugcrop", "crop", "--help"]):
         done = subprocess.run(
-            [sys.executable, *command], capture_output=True, text=True, check=True
+            [sys.executable, *command], capture_output=True, text=True, check=True, env=env
         )
         assert done.stdout.startswith(("bugcrop ", "usage: bugcrop crop"))
 
