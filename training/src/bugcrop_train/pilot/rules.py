@@ -84,7 +84,9 @@ def outline(o: Instance) -> Instance:
     """
     mask = o.mask
     height, width = mask.shape
-    rows, cols = mask.any(axis=1), mask.any(axis=0)
+    # asarray: some numpy stubs type any(axis=...) as a scalar or an array.
+    rows = np.asarray(mask.any(axis=1), dtype=np.bool_)
+    cols = np.asarray(mask.any(axis=0), dtype=np.bool_)
     left = mask.argmax(axis=1)
     right = width - 1 - mask[:, ::-1].argmax(axis=1)
     top = mask.argmax(axis=0)
