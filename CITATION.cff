@@ -9,6 +9,14 @@ authors:
 repository-code: "https://github.com/JonatasCortes/bugcrop"
 url: "https://jonatascortes.github.io/bugcrop/"
 license: Apache-2.0
+abstract: >-
+  bugcrop is a Python library and command-line tool that finds every insect and other
+  small invertebrate in photos and cuts each one out, optionally replacing the background.
+  It runs an instance segmentation model (RF-DETR-Seg Nano, fine-tuned with one class,
+  organism) through ONNX Runtime on an ordinary CPU, searches large photos in overlapping
+  tiles and refines each organism's outline in a close-up window. The model weights are
+  published separately on the Hugging Face Hub (Jont1s/bugcrop-models) under CC BY-NC-SA
+  4.0.
 keywords:
   - insects
   - entomology

@@ -58,15 +58,20 @@ bugcrop crop --help
 ### From Python
 
 ```python
-from bugcrop import Background, Cropper
+import bugcrop
 
-cropper = Cropper(padding=0.2, background=Background.WHITE)
+bugcrop.download("nano")  # once; afterwards it does nothing
+model = bugcrop.load("nano")
 
-for result in cropper.process("photos/"):  # one result per photo, in order
-    result.save_crops("crops/")  # one image per organism
-    for crop in result.crops:  # empty when nothing was found
-        print(result.source, crop.index, round(crop.score, 2), crop.bbox)
+for photo in model.detect_many("photos/"):  # one photo at a time, in order
+    for organism in photo.candidates.filter(0.5):  # the organisms scoring >= 0.5
+        crop = organism.crop(padding=0.2, background="white")
+        crop.save(f"crops/{photo.path.stem}_{organism.index:02d}.jpg")
 ```
+
+`photo.candidates` keeps everything the model saw, even below the threshold, so a photo
+where nothing passes still tells you how close it came. See the
+[Python guide](https://jonatascortes.github.io/bugcrop/usage/).
 
 ## What counts as an organism
 
@@ -106,9 +111,11 @@ and the [Code of Conduct](https://github.com/JonatasCortes/bugcrop/blob/main/COD
 
 ## Citation
 
-If you use `bugcrop` in your research, please cite it using the metadata in
-[CITATION.cff](https://github.com/JonatasCortes/bugcrop/blob/main/CITATION.cff) (GitHub shows
-a "Cite this repository" button).
+If you use `bugcrop` in your research, please cite it, naming the version you used (`bugcrop
+--version`) and the model (`nano`): each version runs a fixed version of the model weights,
+so the two together say exactly what produced your crops. The metadata are in
+[CITATION.cff](https://github.com/JonatasCortes/bugcrop/blob/main/CITATION.cff); GitHub's
+"Cite this repository" button turns them into APA or BibTeX.
 
 ## License
 

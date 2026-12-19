@@ -22,13 +22,15 @@ src/bugcrop/
 ├── __init__.py        public names (__all__)
 ├── __main__.py        python -m bugcrop
 ├── _cli.py            the bugcrop command: arguments, progress, manifest.csv
-├── _cropper.py        Cropper: loads the model, runs the detector, builds the results
-├── _sources.py        expands what process() receives (files, folders, images) into images
+├── _model.py          download(), load() and Model (detect, detect_many)
+├── _photo.py          Photo, Candidates (filter, crop), Organism and PhotoStream
+├── _crop.py           Crop and saving it
+├── _stream.py         images read ahead in threads, in input order
+├── _sources.py        expands what detect_many() receives (files, folders, images)
 ├── _imageio.py        reads images into RGB, writes crops with the original's metadata
 ├── _detector.py       the model's outputs into organisms: tiles, refinement, clean-up
 ├── _geometry.py       BBox and where each crop's window falls (pure arithmetic)
 ├── _compose.py        a window plus masks into the crop image (background handling)
-├── _results.py        Result, Crop and ResultStream (reading ahead in threads)
 ├── _background.py     Background
 ├── _enums.py          Device
 ├── _errors.py         the exceptions
@@ -37,10 +39,11 @@ src/bugcrop/
 └── _data/models.toml  the model's address, checksum and input settings
 ```
 
-A call to `Cropper.process` flows like this: `_sources` lists the images, `_results`
-reads them ahead in a few threads (`_imageio`), `_detector` finds the organisms using the
-session made by `_runtime`, and `_results` wraps them in `Result` and `Crop`, whose
-pictures are made by `_geometry` and `_compose` only when used.
+A call to `Model.detect_many` flows like this: `_sources` lists the images, `_stream`
+reads them ahead in a few threads (`_imageio`), `_detector` finds the candidates using
+the session made by `_runtime`, and `_photo` wraps them in a `Photo`. `Candidates.filter`
+asks `_detector` to refine the organisms it keeps, and `Organism.crop` makes a `Crop`
+whose picture `_geometry` and `_compose` draw only when used.
 
 `tests/unit/` runs without the real model: `conftest.py` builds a tiny ONNX model that
 always "finds" one organism in the middle of the image. `tests/e2e/` runs the real model

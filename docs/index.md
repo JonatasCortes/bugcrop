@@ -55,5 +55,13 @@ organism: they disappear with the background when you replace it.
 - The code is free for any use (Apache 2.0); the model weights are for non-commercial use
   (CC BY-NC-SA 4.0).
 
+## Citing bugcrop
+
+If you use `bugcrop` in your research, please cite it, naming the version you used
+(`bugcrop --version`) and the model (`nano`): each version runs a fixed version of the
+model weights, so the two together say exactly what produced your crops. The metadata are
+in [CITATION.cff](https://github.com/JonatasCortes/bugcrop/blob/main/CITATION.cff); GitHub's
+"Cite this repository" button turns them into APA or BibTeX.
+
 Example photos: public domain (CC0), by BSW; A.R. Morphew and by kristinpiston, via
 [GBIF](https://www.gbif.org/).
