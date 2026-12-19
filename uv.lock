@@ -425,6 +425,7 @@ dev = [
     { name = "mkdocstrings-python" },
     { name = "mypy" },
     { name = "nox" },
+    { name = "onnx" },
     { name = "pre-commit" },
     { name = "pyright", extra = ["nodejs"] },
     { name = "pytest" },
@@ -443,6 +444,7 @@ lint = [
 ]
 test = [
     { name = "hypothesis" },
+    { name = "onnx" },
     { name = "pytest" },
     { name = "pytest-cov" },
 ]
@@ -462,6 +464,7 @@ dev = [
     { name = "mkdocstrings-python", specifier = ">=2.0" },
     { name = "mypy", specifier = ">=1.14" },
     { name = "nox", specifier = ">=2025.5" },
+    { name = "onnx", specifier = ">=1.17" },
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=8.3" },
@@ -480,6 +483,7 @@ lint = [
 ]
 test = [
     { name = "hypothesis", specifier = ">=6.120" },
+    { name = "onnx", specifier = ">=1.17" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
 ]

@@ -5,7 +5,7 @@ name starts with an underscore is private and may change without notice.
 """
 
 from bugcrop._background import Background
-from bugcrop._enums import Device, Quality
+from bugcrop._enums import Device
 from bugcrop._errors import BugcropError, GPUUnavailableError, ImageReadError, ModelDownloadError
 from bugcrop._geometry import BBox
 from bugcrop._version import __version__
@@ -18,6 +18,5 @@ __all__ = [
     "GPUUnavailableError",
     "ImageReadError",
     "ModelDownloadError",
-    "Quality",
     "__version__",
 ]

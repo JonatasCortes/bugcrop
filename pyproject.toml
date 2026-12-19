@@ -64,6 +64,7 @@ test = [
     "pytest>=8.3",
     "pytest-cov>=6.0",
     "hypothesis>=6.120",
+    "onnx>=1.17",
 ]
 lint = [
     "ruff>=0.9",

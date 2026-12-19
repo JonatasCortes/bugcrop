@@ -1,0 +1,16 @@
+# Models the library downloads (SPEC §7.3). Each URL points at a fixed revision, so every
+# release of the library knows exactly which weights it runs; the checksum guards the file.
+
+[nano]
+file = "bugcrop-nano-1.onnx"
+# Set when the weights are published on the Hugging Face Hub.
+url = ""
+sha256 = "61346b3075e17eb29720c95b8d096f088bc62bac16488622ba6772067bcd1fff"
+size = 129506767
+license = "CC-BY-NC-SA-4.0"
+# Input side in pixels and the normalization the model was trained with (ImageNet).
+input = 312
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+# Images with a side above 1.5 x tile are also searched in overlapping tiles.
+tile = 640
