@@ -1,8 +1,7 @@
 """From ``Device`` to ONNX Runtime execution providers, and how to get a GPU runtime.
 
 ONNX Runtime calls accelerators "execution providers"; none of their names reaches the public
-interface. For ``Device.GPU`` the order is CUDA, Core ML, DirectML (SPEC §4.5; TensorRT
-comes after the MVP).
+interface. For ``Device.GPU`` the order is CUDA, Core ML, DirectML.
 """
 
 from __future__ import annotations
@@ -50,7 +49,7 @@ def provider_spec(provider: str, cache: Path) -> ProviderSpec:
 def install_hint(
     system: str | None = None, machine: str | None = None, nvidia: bool | None = None
 ) -> str:
-    """Explain how to get an ONNX Runtime with GPU support on this machine (SPEC §6.3)."""
+    """Explain how to get an ONNX Runtime with GPU support on this machine."""
     system = system or platform.system()
     machine = (machine or platform.machine()).lower()
     if nvidia is None:

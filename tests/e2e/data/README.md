@@ -1,8 +1,8 @@
 # Test images
 
 Public-domain (CC0 1.0) photos from GBIF, used by the end-to-end tests with the real model.
-They come from the pilot's reviewed reference set, where the expected boxes were checked by
-hand.
+They come from the reference images used to evaluate the model, never used in training,
+where every expected box was checked by hand.
 
 | File | GBIF occurrence | Credit | License |
 |---|---|---|---|

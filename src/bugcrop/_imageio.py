@@ -1,4 +1,4 @@
-"""Read images into RGB and write crops the way SPEC §4.1 (item 1) and §4.4 describe.
+"""Read images into 8-bit RGB, and write crops keeping what matters of the original.
 
 Reading applies the EXIF orientation and turns every mode (CMYK, palette, grayscale,
 16 bits, alpha) into 8-bit RGB. What the crops should carry over from the original is kept

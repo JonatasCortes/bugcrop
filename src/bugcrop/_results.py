@@ -1,4 +1,9 @@
-"""What processing an image gives back (SPEC §3.6 to §3.8)."""
+"""What processing images gives back: `ResultStream`, `Result` and `Crop`.
+
+A `Result` is one image and its organisms; each `Crop` is one organism. Their pictures are
+made only when used, so going through results without saving them costs almost nothing.
+`Layout` holds what a result and its crops share to name and place their files.
+"""
 
 from __future__ import annotations
 

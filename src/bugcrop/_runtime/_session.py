@@ -55,7 +55,7 @@ def create_session(model: Path, device: Device, cache: Path) -> ort.InferenceSes
     import onnxruntime as ort
 
     warn_if_conflicting()
-    if device is not Device.GPU:  # AUTO means the CPU until benchmarks say otherwise
+    if device is not Device.GPU:  # AUTO is the CPU (see Device.AUTO)
         return ort.InferenceSession(str(model), _options(CPU), providers=[CPU])
 
     candidates = gpu_candidates(ort.get_available_providers())

@@ -1,5 +1,8 @@
 """Detect insects and other small invertebrates in images and crop each one.
 
+Start with `Cropper`: it loads the model, finds the organisms in each image and returns a
+`Result` per image, with one `Crop` per organism, ready to save.
+
 Only the names listed in ``__all__`` are public. Every module or package whose
 name starts with an underscore is private and may change without notice.
 """

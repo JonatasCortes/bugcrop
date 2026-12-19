@@ -1,4 +1,4 @@
-"""Turn a window of the image and organism masks into a crop (SPEC §4.3).
+"""Turn a window of the image and the organisms' masks into a crop image.
 
 Masks are *soft*: the model's probability per pixel, in ``[0, 1]``, stored over each
 organism's tight box. With a replaced background the probability is the alpha (or the

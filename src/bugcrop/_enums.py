@@ -13,12 +13,13 @@ class Device(StrEnum):
     Attributes
     ----------
     AUTO
-        A GPU only where our benchmarks show it is faster than the CPU for the chosen quality
-        level; the CPU otherwise.
+        The default: currently the CPU, which works everywhere with the default installation.
+        On an Apple Silicon Mac the CPU measured faster than the GPU for this model. A future
+        version may choose a GPU where one is measured to be faster.
     CPU
         The processor. Works everywhere.
     GPU
-        The best accelerator on this machine: an NVIDIA GPU (CUDA, or TensorRT if installed),
+        The best accelerator on this machine, tried in this order: an NVIDIA GPU (CUDA),
         the GPU and Neural Engine of an Apple Silicon Mac (Core ML), or any GPU on Windows
         (DirectML). NVIDIA and Windows GPUs need a different ``onnxruntime`` package; when no
         accelerator is usable, :class:`~bugcrop.GPUUnavailableError` gives the exact command

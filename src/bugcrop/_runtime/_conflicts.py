@@ -1,4 +1,4 @@
-"""Detect several ONNX Runtime packages installed at once (SPEC §6.3).
+"""Detect several ONNX Runtime packages installed at once.
 
 ``onnxruntime``, ``onnxruntime-gpu`` and ``onnxruntime-directml`` all install the same module,
 so with more than one the last installed silently wins. ``pip install -U bugcrop`` can bring

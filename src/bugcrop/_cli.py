@@ -1,7 +1,8 @@
-"""The ``bugcrop`` command (SPEC §5): ``bugcrop crop INPUT... -o OUTPUT``.
+"""The ``bugcrop`` command: ``bugcrop crop INPUT... -o OUTPUT``.
 
-Only the standard library: ``argparse`` for the arguments, a one-line progress display on
-standard error and ``csv`` for the manifest.
+It drives `Cropper` and saves what it finds, using only the standard library:
+``argparse`` for the arguments, a one-line progress display on standard error and
+``csv`` for the manifest.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """The published model on real photos (marked ``slow``: downloads 130 MB on first run).
 
-Run with ``uvx nox -s e2e``. The expected boxes are the hand-checked ones of the pilot's
-reference set (see data/README.md).
+Run with ``uvx nox -s e2e``. The expected boxes were checked by hand (see
+data/README.md).
 """
 
 from __future__ import annotations
