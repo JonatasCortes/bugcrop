@@ -5,7 +5,10 @@ type: software
 authors:
   - family-names: Cortes
     given-names: Jonatas
+    orcid: "https://orcid.org/0009-0007-6721-052X"
     email: joncortes.on@gmail.com
+version: 0.2.0
+date-released: "2026-12-20"
 repository-code: "https://github.com/JonatasCortes/bugcrop"
 url: "https://jonatascortes.github.io/bugcrop/"
 license: Apache-2.0

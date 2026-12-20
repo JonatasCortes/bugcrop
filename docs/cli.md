@@ -9,7 +9,7 @@ bugcrop crop INPUT... -o OUTPUT [options]
 
 ## Downloading the model
 
-`bugcrop download nano` downloads the model once (130 MB), showing its progress; run again,
+`bugcrop download nano` downloads the model once (68 MB), showing its progress; run again,
 it does nothing. `--force` downloads it again. `bugcrop crop` needs the model downloaded
 first.
 
