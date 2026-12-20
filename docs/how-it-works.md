@@ -16,7 +16,7 @@ on, and how well it does on different kinds of photos. None of it is needed to u
    only a few pixels wide once the photo is shrunk. The photo is therefore also cut into
    overlapping 640-pixel tiles, and each tile is searched at full resolution. This is what
    makes drawers with hundreds of specimens work.
-4. **Refinement.** Each organism is then searched again in a close-up window around it,
+4. **Refinement.** Each organism kept by `filter` is then searched again in a close-up window around it,
    where it fills more of the network's input, so legs, antennae and wing edges come out
    sharper. The new outline is used only if it agrees with the first one, and it may not
    grow into a neighbour.
@@ -24,8 +24,9 @@ on, and how well it does on different kinds of photos. None of it is needed to u
    kept once; a piece of an organism found on its own is dropped; specks smaller than
    16 pixels are dropped. Each pixel is given to at most one organism, the most confident,
    so with a replaced background neighbours never appear in each other's crops.
-6. **Threshold.** Organisms with a score below `threshold` (0.5 by default) are discarded.
-   Lower it to find more organisms at the cost of more false ones.
+6. **Threshold.** `photo.candidates` keeps everything scoring at least 0.1;
+   `candidates.filter(threshold)` keeps the organisms scoring at least `threshold` (0.5
+   by default). Lower it to find more organisms at the cost of more false ones.
 7. **Cropping.** Each organism's crop is a square around its box, enlarged by `padding`
    times its longer side on every side. With the background kept, the square stays inside
    the photo (it shifts near the edges). With a replaced background the margin is exact

@@ -15,14 +15,15 @@ first.
 
 ## Cropping
 
-`bugcrop crop` saves every organism found in the inputs. `INPUT` is any number of image
-files or folders; folders are walked recursively and their subfolders mirrored in
-`OUTPUT`.
+`bugcrop crop` saves every organism found in the inputs, one file each. `INPUT` is any
+number of image files or folders; folders are walked recursively and their subfolders
+mirrored in `OUTPUT`. Each organism of `photo.jpg` is saved as `photo_01.jpg`,
+`photo_02.jpg` and so on, numbered by its rank in the photo (01 is the most confident).
 
 ```bash
 bugcrop crop photos/ -o crops/
 bugcrop crop drawer1.tif drawer2.tif -o crops/ --background white --padding 0.2
-bugcrop crop collection/ -o out/ --save both --format png --skip-errors
+bugcrop crop collection/ -o out/ --format png --keep-best --skip-errors
 ```
 
 ### Options
@@ -30,13 +31,14 @@ bugcrop crop collection/ -o out/ --save both --format png --skip-errors
 | Option | Default | Effect |
 |---|---|---|
 | `-o`, `--output` | required | Output folder, created if needed |
+| `--model nano` | `nano` | The model to run; it must be downloaded first |
 | `--device auto\|cpu\|gpu` | `auto` | Where the model runs; `auto` is the CPU |
 | `--padding X` | `0.1` | Margin around each organism, as a fraction of its longer side |
 | `--background B` | `keep` | `keep`, `transparent`, `black`, `white`, `R,G,B` or `#RRGGBB` |
 | `--threshold T` | `0.5` | Lowest confidence of an organism to crop, between 0 and 1 |
+| `--keep-best` | | In a photo where nothing passes the threshold, crop the most confident candidate anyway |
 | `--no-square` | | Crop rectangles instead of squares |
-| `--save organisms\|images\|both` | `organisms` | One file per organism, one per image (the smallest crop holding all of them), or both in the subfolders `organisms/` and `images/` |
-| `--format png\|jpeg\|webp\|tiff` | the input's | Output format |
+| `--format png\|jpeg\|webp\|tiff` | the input's | Output format; transparent crops of a JPEG or BMP become PNG |
 | `--skip-errors` | | Record unreadable images in the manifest and go on |
 | `-q`, `--quiet` | | Print nothing but errors |
 
@@ -49,11 +51,10 @@ organisms and per image that could not be read:
 |---|---|
 | `source` | the input file |
 | `output` | the file written, relative to `OUTPUT`; empty if none |
-| `kind` | `organism` or `image` |
-| `index` | the organism's position in its image (0 = most confident) |
-| `score` | the model's confidence |
-| `x0, y0, x1, y1` | the organism's tight box in the source image; for `image` rows, the box holding every organism |
-| `status` | `cropped`, `empty` (no organism found) or `error` |
+| `index` | the organism's rank in its photo (1 = most confident), as in the file name |
+| `score` | the model's confidence; for an `empty` row, the best candidate's score (empty if the model saw nothing), which shows how close the photo came to the threshold |
+| `x0, y0, x1, y1` | the organism's tight box in the source image |
+| `status` | `cropped`, `empty` (no organism passed the threshold) or `error` |
 | `error` | why the image could not be read |
 
 The manifest is written as the run goes, so an interrupted run still lists everything
