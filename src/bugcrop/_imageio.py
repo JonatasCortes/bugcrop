@@ -2,7 +2,7 @@
 
 Reading applies the EXIF orientation and turns every mode (CMYK, palette, grayscale,
 16 bits, alpha) into 8-bit RGB. What the crops should carry over from the original is kept
-apart: its format and extension, ICC profile, DPI and EXIF (with the orientation reset,
+apart: its ICC profile, DPI and EXIF (with the orientation reset,
 since the pixels are already upright).
 """
 
@@ -23,22 +23,18 @@ if TYPE_CHECKING:
 
     from numpy.typing import NDArray
 
-__all__ = ["EXTENSIONS", "Loaded", "Meta", "output_format", "read_image", "write_image"]
+__all__ = [
+    "EXTENSIONS",
+    "Loaded",
+    "Meta",
+    "format_of",
+    "read_image",
+    "write_image",
+]
 
 # Extensions read from folders (case-insensitive).
 EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"})
-# Formats crops are written in, by the name ``format=`` takes.
-FORMATS = {
-    "png": "PNG",
-    "jpeg": "JPEG",
-    "jpg": "JPEG",
-    "webp": "WEBP",
-    "tiff": "TIFF",
-    "tif": "TIFF",
-}
-_WRITABLE = {"JPEG", "PNG", "WEBP", "TIFF", "BMP"}
 _ALPHA = {"PNG", "WEBP", "TIFF"}
-_EXTENSION = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "TIFF": ".tif", "BMP": ".bmp"}
 _ORIENTATION = 0x0112
 # Color modes whose ICC profile still describes the pixels once they are RGB.
 _RGB_PROFILES = {"RGB", "RGBA", "RGBX", "P", "PA"}
@@ -48,8 +44,6 @@ _RGB_PROFILES = {"RGB", "RGBA", "RGBX", "P", "PA"}
 class Meta:
     """What the crops carry over from the original image."""
 
-    format: str | None = None  # Pillow's name of the source format; None in memory
-    extension: str | None = None  # the source file's own extension, as written
     icc_profile: bytes | None = None
     dpi: tuple[float, float] | None = None
     exif: bytes | None = None
@@ -87,8 +81,6 @@ def read_image(source: str | os.PathLike[str] | Image.Image | NDArray[Any]) -> L
                 image = ImageOps.exif_transpose(opened)
                 icc = opened.info.get("icc_profile") if opened.mode in _RGB_PROFILES else None
                 meta = Meta(
-                    format="JPEG" if opened.format == "MPO" else opened.format,
-                    extension=path.suffix,
                     icc_profile=icc,
                     dpi=_dpi(opened.info.get("dpi")),
                     exif=_upright_exif(opened),
@@ -155,31 +147,36 @@ def _upright_exif(image: Image.Image) -> bytes | None:
     return exif.tobytes()
 
 
-def output_format(meta: Meta, requested: str | None, transparent: bool) -> tuple[str, str]:
-    """Return the Pillow format and the file extension to write a crop with.
+_BY_EXTENSION = {
+    ".png": "PNG",
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".webp": "WEBP",
+    ".tif": "TIFF",
+    ".tiff": "TIFF",
+    ".bmp": "BMP",
+}
 
-    The default is the source's format; in-memory images, formats bugcrop does not write
-    and transparent crops in a format without alpha become PNG.
+
+def format_of(path: Path, *, transparent: bool) -> str:
+    """Return the Pillow format that ``path``'s extension asks for.
 
     Raises
     ------
     ValueError
-        For an unknown ``requested`` format, or JPEG with a transparent background.
+        For an extension bugcrop does not write, or a format without alpha for a transparent
+        picture.
     """
-    if requested is not None:
-        name = FORMATS.get(requested.lower().lstrip("."))
-        if name is None:
-            raise ValueError(f"unknown format {requested!r}; use png, jpeg, webp or tiff")
-        if transparent and name not in _ALPHA:
-            raise ValueError(f"{requested} has no alpha channel for a transparent background")
-        same = name == meta.format
-    else:
-        name = meta.format if meta.format in _WRITABLE else "PNG"
-        if transparent and name not in _ALPHA:
-            name = "PNG"
-        same = name == meta.format
-    extension = meta.extension if same and meta.extension else _EXTENSION[name]
-    return name, extension
+    kind = _BY_EXTENSION.get(path.suffix.lower())
+    if kind is None:
+        known = ", ".join(_BY_EXTENSION)
+        raise ValueError(f"cannot tell the format of {path}: use one of the extensions {known}")
+    if transparent and kind not in _ALPHA:
+        raise ValueError(
+            f"{path.suffix} has no transparency for a transparent background; use .png, .webp "
+            "or .tif"
+        )
+    return kind
 
 
 def write_image(image: Image.Image, path: Path, format: str, meta: Meta) -> Path:

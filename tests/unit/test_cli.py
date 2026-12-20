@@ -41,32 +41,31 @@ def test_crops_organisms_and_writes_a_manifest(
 ) -> None:
     out = tmp_path / "out"
     assert _cli.main(["crop", str(photos), "-o", str(out), "--background", "white"]) == 0
-    assert (out / "b_00.jpg").is_file()
-    assert (out / "sub" / "a_00.png").is_file()
+    assert (out / "b_01.jpg").is_file()
+    assert (out / "sub" / "a_01.png").is_file()
     rows = manifest(out)
-    assert [r["output"] for r in rows] == ["b_00.jpg", "sub/a_00.png"]
-    assert {r["kind"] for r in rows} == {"organism"}
+    assert [r["output"] for r in rows] == ["b_01.jpg", "sub/a_01.png"]
     assert {r["status"] for r in rows} == {"cropped"}
-    assert rows[0]["index"] == "0"
+    assert rows[0]["index"] == "1"
     assert float(rows[0]["score"]) == pytest.approx(0.9526, abs=1e-3)
     assert int(rows[0]["x0"]) < int(rows[0]["x1"])
     assert "2 images, 2 organisms, 0 failed" in capsys.readouterr().err
 
 
-def test_save_both_with_a_format(photos: Path, tmp_path: Path) -> None:
+def test_format_and_shape(photos: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
-    args = ["crop", str(photos), "-o", str(out), "--save", "both", "--format", "webp"]
+    args = ["crop", str(photos), "-o", str(out), "--format", "webp", "--model", "nano"]
     assert _cli.main([*args, "--no-square", "--padding", "0", "-q"]) == 0
-    rows = manifest(out)
-    assert sorted(r["output"] for r in rows) == [
-        "images/b.webp",
-        "images/sub/a.webp",
-        "organisms/b_00.webp",
-        "organisms/sub/a_00.webp",
-    ]
-    image_row = next(r for r in rows if r["kind"] == "image")
-    assert image_row["index"] == ""
-    assert image_row["x1"] != ""
+    assert sorted(r["output"] for r in manifest(out)) == ["b_01.webp", "sub/a_01.webp"]
+    with Image.open(out / "b_01.webp") as written:
+        assert written.size[0] != written.size[1]
+
+
+def test_transparent_crops_of_a_jpeg_become_png(photos: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert _cli.main(["crop", str(photos), "-o", str(out), "--background", "transparent"]) == 0
+    with Image.open(out / "b_01.png") as written:
+        assert written.mode == "RGBA"
 
 
 def test_images_without_organisms(
@@ -76,15 +75,12 @@ def test_images_without_organisms(
     out = tmp_path / "out"
     assert _cli.main(["crop", str(source), "-o", str(out), "--threshold", "0.99", "-q"]) == 0
     rows = manifest(out)
-    assert [(r["kind"], r["status"], r["output"]) for r in rows] == [("image", "empty", "")]
-    assert (
-        _cli.main(
-            ["crop", str(source), "-o", str(out), "--threshold", "0.99", "--save", "images", "-q"]
-        )
-        == 0
-    )
-    assert [(r["status"], r["output"]) for r in manifest(out)] == [("empty", "empty.jpg")]
+    assert [(r["status"], r["output"], r["index"]) for r in rows] == [("empty", "", "")]
+    assert float(rows[0]["score"]) == pytest.approx(0.9526, abs=1e-3)  # how close it came
     assert capsys.readouterr().err == ""
+    args = ["crop", str(source), "-o", str(out), "--threshold", "0.99", "--keep-best", "-q"]
+    assert _cli.main(args) == 0
+    assert [(r["status"], r["output"]) for r in manifest(out)] == [("cropped", "empty_01.jpg")]
 
 
 def test_unreadable_images(
@@ -125,7 +121,7 @@ def test_a_failure_after_the_last_image_is_recorded(
     [
         (["--padding", "-1"], "padding"),
         (["--padding", "x"], "not a number"),
-        (["--threshold", "1"], "threshold"),
+        (["--threshold", "1.5"], "threshold"),
         (["--threshold", "y"], "not a number"),
         (["--background", "pink"], "invalid background"),
         (["--device", "tpu"], "device"),
@@ -233,6 +229,6 @@ def test_paths_with_spaces_and_accents(tmp_path: Path, photo: Callable[..., Path
     source = photo(tmp_path / "coleção nova" / "besouro ação.jpg")
     out = tmp_path / "saída"
     assert _cli.main(["crop", str(source.parent), "-o", str(out), "-q"]) == 0
-    assert (out / "besouro ação_00.jpg").is_file()
-    with Image.open(out / "besouro ação_00.jpg") as written:
+    assert (out / "besouro ação_01.jpg").is_file()
+    with Image.open(out / "besouro ação_01.jpg") as written:
         assert written.size[0] > 0

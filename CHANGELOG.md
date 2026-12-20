@@ -23,13 +23,26 @@ are versioned separately; every release notes which model it uses.
   `threshold` and refines only those; `keep_best=True` also keeps the most confident one
   when nothing passes. Each `Organism` has its `index` (rank in the photo, from 1),
   `score`, `bbox` and `mask`.
+- `Organism.crop(padding, background, square)` cuts one organism out of its photo;
+  `Candidates.crop(...)` cuts one picture holding all of them. `background` also takes
+  text: `"keep"`, `"transparent"`, `"white"`, `"black"`, `"#RRGGBB"` or `"R,G,B"`.
+- `Crop.save(path)` writes to the path you choose, in the format of its extension
+  (`.png`, `.jpg`, `.webp`, `.tif`, `.bmp`), creating missing folders.
+- `bugcrop crop --keep-best` and `--model`. For an image where nothing passes the
+  threshold, the manifest now gives the best candidate's score.
 
 ### Changed
 
 - The model is no longer downloaded on first use: download it explicitly first.
+- `bugcrop crop` numbers each organism by its rank in the photo, from 1 (`bee_01.jpg`),
+  and its manifest has no `kind` column any more. `--threshold` accepts 0 and 1.
 
 ### Removed
 
+- `Cropper`, `Result` and `ResultStream`, replaced by `load`, `Model.detect`,
+  `Candidates.filter` and `Organism.crop`. The library no longer names files: you choose
+  every path.
+- `bugcrop crop --save`: the command saves one file per organism.
 - The `BUGCROP_OFFLINE` environment variable: only an explicit download uses the network.
 
 ## [0.1.0] - 2026-12-19

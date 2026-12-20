@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image, ImageCms
 
 from bugcrop import ImageReadError
-from bugcrop._imageio import Meta, output_format, read_image, write_image
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from bugcrop._imageio import Meta, format_of, read_image, write_image
 
 ORIENTATION = 0x0112
 
@@ -22,8 +19,6 @@ def test_exif_orientation_is_applied_and_reset(tmp_path: Path) -> None:
     Image.new("RGB", (40, 20), (200, 10, 10)).save(path, exif=exif, dpi=(300, 300))
     loaded = read_image(path)
     assert loaded.image.size == (20, 40)
-    assert loaded.meta.format == "JPEG"
-    assert loaded.meta.extension == ".jpg"
     assert loaded.meta.dpi == pytest.approx((300, 300))
     assert loaded.meta.exif is not None
     out = write_image(loaded.image, tmp_path / "out" / "a.jpg", "JPEG", loaded.meta)
@@ -94,30 +89,30 @@ def test_huge_images_explain_the_pixel_limit(
 
 
 @pytest.mark.parametrize(
-    ("meta", "requested", "transparent", "expected"),
+    ("name", "transparent", "expected"),
     [
-        (Meta("JPEG", ".JPEG"), None, False, ("JPEG", ".JPEG")),
-        (Meta("JPEG", ".jpg"), None, True, ("PNG", ".png")),
-        (Meta("BMP", ".bmp"), None, True, ("PNG", ".png")),
-        (Meta("WEBP", ".webp"), None, True, ("WEBP", ".webp")),
-        (Meta("GIF", ".gif"), None, False, ("PNG", ".png")),
-        (Meta(), None, False, ("PNG", ".png")),
-        (Meta("PNG", ".png"), "jpeg", False, ("JPEG", ".jpg")),
-        (Meta("TIFF", ".tiff"), "TIF", False, ("TIFF", ".tiff")),
-        (Meta(), ".webp", True, ("WEBP", ".webp")),
+        ("a.JPG", False, "JPEG"),
+        ("a.jpeg", False, "JPEG"),
+        ("a.png", True, "PNG"),
+        ("a.webp", True, "WEBP"),
+        ("a.tif", True, "TIFF"),
+        ("a.TIFF", False, "TIFF"),
+        ("a.bmp", False, "BMP"),
     ],
 )
-def test_output_format(
-    meta: Meta, requested: str | None, transparent: bool, expected: tuple[str, str]
-) -> None:
-    assert output_format(meta, requested, transparent) == expected
+def test_format_of(name: str, transparent: bool, expected: str) -> None:
+    assert format_of(Path(name), transparent=transparent) == expected
 
 
-def test_output_format_errors() -> None:
-    with pytest.raises(ValueError, match="alpha"):
-        output_format(Meta(), "jpeg", transparent=True)
-    with pytest.raises(ValueError, match="unknown format"):
-        output_format(Meta(), "gif", transparent=False)
+def test_format_of_errors() -> None:
+    with pytest.raises(ValueError, match="no transparency"):
+        format_of(Path("a.jpg"), transparent=True)
+    with pytest.raises(ValueError, match="no transparency"):
+        format_of(Path("a.bmp"), transparent=True)
+    with pytest.raises(ValueError, match="cannot tell the format"):
+        format_of(Path("a.gif"), transparent=False)
+    with pytest.raises(ValueError, match="cannot tell the format"):
+        format_of(Path("crop"), transparent=False)
 
 
 @pytest.mark.parametrize("kind", ["JPEG", "PNG", "WEBP", "TIFF", "BMP"])
