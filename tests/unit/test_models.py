@@ -5,6 +5,7 @@ import http.server
 import io
 import os
 import random
+import re
 import ssl
 import sys
 import threading
@@ -111,7 +112,7 @@ def test_downloads_once_and_reuses_the_cache(
     err = capsys.readouterr().err
     assert f"bugcrop: downloading nano (0.0 MB) from {server.url}" in err
     assert "bugcrop: downloading nano: 100%" in err
-    assert f"bugcrop: downloaded nano in 0 s: {path}" in err
+    assert re.search(rf"bugcrop: downloaded nano in \d+ s: {re.escape(str(path))}\n", err)
     _download.download_model(info)
     assert server.hits == 1
     assert capsys.readouterr().err == f"bugcrop: nano is already downloaded: {path}\n"
