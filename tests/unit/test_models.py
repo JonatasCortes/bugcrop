@@ -295,3 +295,34 @@ def test_gives_up_waiting_for_a_live_lock(cache: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(_download, "WAIT", 0.0)
     with pytest.raises(ModelDownloadError, match="timed out waiting"):
         _download.download_model(info_for("http://127.0.0.1:9/model.onnx"))
+
+
+def test_windows_lock_still_being_deleted_is_retried(
+    server: Server, cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_open = os.open
+    refusals = [PermissionError(13, "Permission denied")] * 3
+
+    def deleting(path: str, flags: int, mode: int = 0o777) -> int:
+        if str(path).endswith(".lock") and refusals:
+            raise refusals.pop()
+        return real_open(path, flags, mode)
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "open", deleting)
+    assert _download.download_model(info_for(server.url)).read_bytes() == PAYLOAD
+    assert refusals == []
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_a_lock_that_cannot_be_created_says_why(
+    platform: str, cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(path: str, flags: int, mode: int = 0o777) -> int:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(os, "open", refused)
+    monkeypatch.setattr(_download, "BUSY", 0.0)
+    with pytest.raises(ModelDownloadError, match="cache folder is writable"):
+        _download.download_model(info_for("http://127.0.0.1:9/model.onnx"))

@@ -40,6 +40,7 @@ ATTEMPTS = 4
 TIMEOUT = 60.0
 STALE = 120.0  # seconds without progress before a lock counts as abandoned
 WAIT = 3600.0  # longest wait for another process's download
+BUSY = 5.0  # seconds Windows may take to finish deleting a released lock
 
 
 def model_path(info: ModelInfo) -> Path:
@@ -94,10 +95,22 @@ def _complete(path: Path, info: ModelInfo) -> bool:
 def _lock(lock: Path, name: str) -> Generator[None]:
     """Hold ``lock``, waiting while another live process holds it."""
     deadline = time.monotonic() + WAIT
+    busy_until = time.monotonic() + BUSY
     waited = False
+    system: str = sys.platform  # a variable: type checkers would prune the other systems
     while True:
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except PermissionError as error:
+            # Windows refuses to create a file that another process is still deleting, as
+            # happens right after it releases the lock; elsewhere this is a real problem.
+            if system != "win32" or time.monotonic() > busy_until:
+                raise ModelDownloadError(
+                    f"cannot create {lock}: {error.strerror}. Check that the cache folder is "
+                    "writable, or move it with BUGCROP_CACHE_DIR."
+                ) from error
+            time.sleep(0.05)
+            continue
         except FileExistsError:
             try:
                 idle = time.time() - lock.stat().st_mtime

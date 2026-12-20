@@ -50,6 +50,11 @@ cutting them out. It replaces `Cropper`; before version 1.0 the interface may st
 - `bugcrop crop --save`: the command saves one file per organism.
 - The `BUGCROP_OFFLINE` environment variable: only an explicit download uses the network.
 
+### Fixed
+
+- On Windows, a download that starts just as another process finishes one no longer fails
+  with a permission error on the cache's lock file.
+
 ### Model
 
 - `bugcrop-nano-1-fp16`: the same weights as `bugcrop-nano-1`, stored in half precision
