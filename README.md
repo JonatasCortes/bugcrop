@@ -28,8 +28,14 @@ It never tells you *which* species it found: every organism is just "an organism
 pip install bugcrop
 ```
 
-It needs Python 3.11 or newer and runs on Windows, macOS and Linux. The first run
-downloads the model (130 MB) once. A GPU is optional; see the
+It needs Python 3.11 or newer and runs on Windows, macOS and Linux. Then download the
+model, once (130 MB):
+
+```bash
+bugcrop download nano
+```
+
+or, from Python, `bugcrop.download("nano")`. A GPU is optional; see the
 [installation guide](https://jonatascortes.github.io/bugcrop/installation/).
 
 ## Quickstart

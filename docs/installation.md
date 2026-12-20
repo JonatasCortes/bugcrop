@@ -23,8 +23,28 @@ bugcrop --version
 
 ## The model download
 
-The first time a `Cropper` is created (or `bugcrop crop` runs), the model is downloaded
-(130 MB) and its checksum verified. It is stored once per user, in:
+The model is not part of the package: download it once, before the first use.
+
+=== "Command line"
+
+    ```bash
+    bugcrop download nano
+    ```
+
+=== "Python"
+
+    ```python
+    import bugcrop
+
+    bugcrop.download("nano")
+    ```
+
+The download (130 MB) shows its progress and its checksum is verified. Asking again does
+nothing once the model is there, so a script can safely call `bugcrop.download("nano")`
+every time it starts; `force=True` (or `--force`) downloads it again. Using the library
+without the model raises `ModelNotFoundError`, whose message says how to download it.
+
+The model is stored once per user, in:
 
 | System | Folder |
 |---|---|
@@ -32,9 +52,9 @@ The first time a `Cropper` is created (or `bugcrop crop` runs), the model is dow
 | macOS | `~/Library/Caches/bugcrop` |
 | Linux | `$XDG_CACHE_HOME/bugcrop`, or `~/.cache/bugcrop` |
 
-To store it elsewhere, or to make sure `bugcrop` never uses the network, see the
-[environment variables](usage.md#environment-variables). Several processes started at
-once (on a computing cluster, for example) share a single download safely.
+To store it elsewhere, see the [environment variables](usage.md#environment-variables).
+Only the download uses the network. Several processes started at once (on a computing
+cluster, for example) share a single download safely.
 
 If the download fails, the error message gives the address of the file and the folder to
 put it in, so you can download it by hand. Behind a proxy, set the usual `HTTPS_PROXY`

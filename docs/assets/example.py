@@ -12,6 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+import bugcrop
 from bugcrop import Background, Cropper
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,6 +47,7 @@ def on_checkerboard(image: Image.Image, cell: int = 12) -> Image.Image:
 
 def main() -> None:
     """Crop each photo with each background and lay the results out in a grid."""
+    bugcrop.download("nano")
     croppers = {bg: Cropper(background=bg, padding=0.15) for _, bg in COLUMNS if bg}
     rows: list[list[Image.Image]] = []
     for photo in PHOTOS:

@@ -1,4 +1,4 @@
-"""Download a model once into the cache, safely.
+"""Download a model into the cache, safely, saying what happens on standard error.
 
 * The file is written as ``.part``, checked against its sha256 and only then renamed, so a
   cached model is always complete.
@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import logging
 import os
 import random
 import ssl
@@ -24,7 +23,8 @@ import urllib.request
 from typing import TYPE_CHECKING
 
 from bugcrop._errors import ModelDownloadError
-from bugcrop._models._cache import cache_dir, offline
+from bugcrop._models._cache import cache_dir
+from bugcrop._models._progress import DownloadProgress, say
 from bugcrop._version import __version__
 
 if TYPE_CHECKING:
@@ -33,9 +33,7 @@ if TYPE_CHECKING:
 
     from bugcrop._models._registry import ModelInfo
 
-__all__ = ["ensure_model"]
-
-log = logging.getLogger("bugcrop")
+__all__ = ["cached_model", "download_model", "model_path"]
 
 CHUNK = 1 << 20
 ATTEMPTS = 4
@@ -44,29 +42,43 @@ STALE = 120.0  # seconds without progress before a lock counts as abandoned
 WAIT = 3600.0  # longest wait for another process's download
 
 
-def ensure_model(info: ModelInfo) -> Path:
-    """Return the cached model file, downloading it first if needed.
+def model_path(info: ModelInfo) -> Path:
+    """Where the model's file lives in the cache, downloaded or not."""
+    return cache_dir() / "models" / info.file
+
+
+def cached_model(info: ModelInfo) -> Path | None:
+    """Return the model's file if it is downloaded, else None. Never touches the network."""
+    path = model_path(info)
+    return path if _complete(path, info) else None
+
+
+def download_model(info: ModelInfo, *, force: bool = False) -> Path:
+    """Download the model unless it is already in the cache (always, with ``force``).
+
+    Returns the file's path.
 
     Raises
     ------
     ModelDownloadError
-        On network or checksum failure, or in offline mode without the model in cache.
+        On network or checksum failure.
     """
-    folder = cache_dir() / "models"
-    path = folder / info.file
-    if _complete(path, info):
+    path = model_path(info)
+    folder = path.parent
+    if not force and _complete(path, info):
+        say(f"{info.name} is already downloaded: {path}")
         return path
     manual = (
         f"Download {info.url or 'the model'} by hand and save it as {path} (sha256 {info.sha256})."
     )
-    if offline():
-        raise ModelDownloadError(f"BUGCROP_OFFLINE is set and the model is not cached. {manual}")
     if not info.url:
         raise ModelDownloadError(f"model {info.name!r} has no download address yet. {manual}")
     folder.mkdir(parents=True, exist_ok=True)
-    with _lock(path.with_name(path.name + ".lock")):
-        if not _complete(path, info):  # another process may have finished it meanwhile
+    with _lock(path.with_name(path.name + ".lock"), info.name):
+        if force or not _complete(path, info):  # another process may have finished it
             _download(info, path, manual)
+        else:
+            say(f"{info.name} was downloaded by another process: {path}")
     return path
 
 
@@ -79,7 +91,7 @@ def _complete(path: Path, info: ModelInfo) -> bool:
 
 
 @contextlib.contextmanager
-def _lock(lock: Path) -> Generator[None]:
+def _lock(lock: Path, name: str) -> Generator[None]:
     """Hold ``lock``, waiting while another live process holds it."""
     deadline = time.monotonic() + WAIT
     waited = False
@@ -92,13 +104,13 @@ def _lock(lock: Path) -> Generator[None]:
             except FileNotFoundError:
                 continue  # released between the two calls
             if idle > STALE:
-                log.warning("removing an abandoned download lock: %s", lock)
+                say(f"removing an abandoned download lock: {lock}")
                 lock.unlink(missing_ok=True)
                 continue
             if time.monotonic() > deadline:
                 raise ModelDownloadError(f"timed out waiting for {lock} to be released") from None
             if not waited:
-                log.info("another process is downloading the model; waiting")
+                say(f"another process is downloading {name}; waiting for it")
                 waited = True
             time.sleep(1.0)
             continue
@@ -113,20 +125,23 @@ def _lock(lock: Path) -> Generator[None]:
 def _download(info: ModelInfo, path: Path, manual: str) -> None:
     part = path.with_name(path.name + ".part")
     lock = path.with_name(path.name + ".lock")
-    log.info("downloading model %s (%.0f MB) from %s", info.name, info.size / 1e6, info.url)
+    say(f"downloading {info.name} ({info.size / 1e6:.1f} MB) from {info.url}")
     for attempt in range(ATTEMPTS):
+        progress = DownloadProgress(info.name, info.size)
         try:
-            digest = _fetch(info.url, part, lock)
+            digest = _fetch(info.url, part, lock, progress)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            progress.end()
             wait = retry_after(error, attempt)
             if isinstance(error, urllib.error.HTTPError):
                 error.close()  # it holds the server's response open
             if wait is None or attempt == ATTEMPTS - 1:
                 part.unlink(missing_ok=True)
                 raise ModelDownloadError(explain(error, info.url, manual)) from error
-            log.warning("download failed (%s); retrying in %.0f s", error, wait)
+            say(f"download failed ({error}); retrying in {wait:.0f} s")
             time.sleep(wait)
             continue
+        progress.end()
         size = part.stat().st_size
         if size != info.size or digest != info.sha256:
             part.unlink(missing_ok=True)
@@ -135,19 +150,24 @@ def _download(info: ModelInfo, path: Path, manual: str) -> None:
                 f"(sha256 {digest}, {size} bytes). {manual}"
             )
         part.replace(path)
+        say(f"downloaded {info.name} in {progress.elapsed()}: {path}")
         return
 
 
-def _fetch(url: str, part: Path, lock: Path) -> str:
+def _fetch(url: str, part: Path, lock: Path, progress: DownloadProgress) -> str:
     """Stream ``url`` into ``part`` and return its sha256."""
     request = urllib.request.Request(  # noqa: S310 - registry URLs are https
         url, headers={"User-Agent": f"bugcrop/{__version__}"}
     )
     digest = hashlib.sha256()
+    done = 0
+    progress.update(done)
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response, part.open("wb") as out:  # noqa: S310
         while chunk := response.read(CHUNK):
             out.write(chunk)
             digest.update(chunk)
+            done += len(chunk)
+            progress.update(done)
             os.utime(lock)  # still alive: keeps waiting processes from taking over
     return digest.hexdigest()
 

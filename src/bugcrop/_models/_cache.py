@@ -1,6 +1,6 @@
 """Where downloaded models live, per operating system, without third-party dependencies.
 
-``BUGCROP_CACHE_DIR`` overrides the folder; ``BUGCROP_OFFLINE=1`` forbids network access.
+``BUGCROP_CACHE_DIR`` overrides the folder.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-__all__ = ["cache_dir", "offline"]
+__all__ = ["cache_dir"]
 
 
 def cache_dir() -> Path:
@@ -25,8 +25,3 @@ def cache_dir() -> Path:
         return Path.home() / "Library" / "Caches" / "bugcrop"
     xdg = os.environ.get("XDG_CACHE_HOME")
     return (Path(xdg) if xdg else Path.home() / ".cache") / "bugcrop"
-
-
-def offline() -> bool:
-    """Whether ``BUGCROP_OFFLINE`` forbids downloads."""
-    return os.environ.get("BUGCROP_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}

@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-__all__ = ["BugcropError", "GPUUnavailableError", "ImageReadError", "ModelDownloadError"]
+__all__ = [
+    "BugcropError",
+    "GPUUnavailableError",
+    "ImageReadError",
+    "ModelDownloadError",
+    "ModelNotFoundError",
+]
 
 
 class BugcropError(Exception):
@@ -17,9 +23,16 @@ class GPUUnavailableError(BugcropError):
 
 
 class ModelDownloadError(BugcropError):
-    """A model could not be downloaded, failed its checksum, or is missing in offline mode.
+    """A model could not be downloaded, or the downloaded file failed its checksum.
 
     The message includes the URL and the path where the file can be placed by hand.
+    """
+
+
+class ModelNotFoundError(BugcropError):
+    """A model was loaded before being downloaded.
+
+    The message names the call that downloads it, such as ``bugcrop.download("nano")``.
     """
 
 

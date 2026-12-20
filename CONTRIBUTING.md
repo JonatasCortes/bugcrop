@@ -69,7 +69,7 @@ uvx nox                 # lint, type check and tests on every supported Python
 uvx nox -s tests-3.13   # tests on a single Python version
 uvx nox -s lint         # ruff format check + lint
 uvx nox -s typecheck    # mypy --strict and pyright strict
-uvx nox -s e2e          # the real model on real photos (downloads it once, 130 MB)
+uvx nox -s e2e          # the real model on real photos (downloads it once)
 uvx nox -s docs         # build the documentation (strict)
 uvx nox -s docs -- serve  # live preview at http://localhost:8000
 uvx nox -s build        # build and check the sdist and wheel

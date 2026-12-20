@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import http.server
-import logging
+import io
 import os
 import random
 import ssl
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from bugcrop import ModelDownloadError
-from bugcrop._models import _cache, _download
+from bugcrop._models import _cache, _download, _progress
 from bugcrop._models._registry import DEFAULT, ModelInfo, model_info
 
 if TYPE_CHECKING:
@@ -69,7 +69,6 @@ def server() -> Iterator[Server]:
 @pytest.fixture
 def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("BUGCROP_CACHE_DIR", str(tmp_path / "cache"))
-    monkeypatch.delenv("BUGCROP_OFFLINE", raising=False)
 
     def no_jitter(low: float, high: float) -> float:
         return 0.0
@@ -80,7 +79,7 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def info_for(url: str, payload: bytes = PAYLOAD) -> ModelInfo:
     return replace(
-        model_info(),
+        model_info("nano"),
         url=url,
         sha256=hashlib.sha256(payload).hexdigest(),
         size=len(payload),
@@ -93,59 +92,128 @@ def test_registry_has_the_default_model() -> None:
     assert info.input == 312
     assert len(info.sha256) == 64
     assert info.size > 0
-    with pytest.raises(KeyError, match="unknown model"):
+    with pytest.raises(ValueError, match=r"unknown model 'huge'; available: nano"):
         model_info("huge")
+    with pytest.raises(TypeError, match="string"):
+        model_info(3)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
 
 
-def test_downloads_once_and_reuses_the_cache(server: Server, cache: Path) -> None:
-    path = _download.ensure_model(info_for(server.url))
-    assert path == cache / "models" / "test.onnx"
+def test_downloads_once_and_reuses_the_cache(
+    server: Server, cache: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    info = info_for(server.url)
+    assert _download.cached_model(info) is None
+    path = _download.download_model(info)
+    assert path == cache / "models" / "test.onnx" == _download.cached_model(info)
     assert path.read_bytes() == PAYLOAD
     assert not list(path.parent.glob("*.part"))
     assert not list(path.parent.glob("*.lock"))
-    _download.ensure_model(info_for(server.url))
+    err = capsys.readouterr().err
+    assert f"bugcrop: downloading nano (0.0 MB) from {server.url}" in err
+    assert "bugcrop: downloading nano: 100%" in err
+    assert f"bugcrop: downloaded nano in 0 s: {path}" in err
+    _download.download_model(info)
     assert server.hits == 1
+    assert capsys.readouterr().err == f"bugcrop: nano is already downloaded: {path}\n"
+
+
+def test_force_downloads_again(server: Server, cache: Path) -> None:
+    info = info_for(server.url)
+    path = _download.download_model(info)
+    path.write_bytes(b"x" * len(PAYLOAD))  # same size: would pass for a complete file
+    assert _download.download_model(info, force=True).read_bytes() == PAYLOAD
+    assert server.hits == 2
+
+
+class Terminal(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+def test_progress_on_a_terminal_is_one_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    stream = Terminal()
+    monkeypatch.setattr(sys, "stderr", stream)
+    now = [0.0]
+    progress = _progress.DownloadProgress("nano", 100_000_000, clock=lambda: now[0])
+    progress.update(0)
+    now[0] = 10.0
+    progress.update(25_000_000)
+    progress.update(26_000_000)  # too soon to redraw
+    now[0] = 80.0
+    progress.update(100_000_000)
+    progress.end()
+    lines = stream.getvalue().split("\r")
+    assert lines[1].startswith("bugcrop: downloading nano: 0.0 MB of 100.0 MB (0%)")
+    assert lines[2].rstrip() == (
+        "bugcrop: downloading nano: 25.0 MB of 100.0 MB (25%), 2.5 MB/s, 30 s left"
+    )
+    assert lines[3].startswith("bugcrop: downloading nano: 100.0 MB of 100.0 MB (100%)")
+    assert len(lines) == 4
+    assert stream.getvalue().endswith("\n")
+    assert progress.elapsed() == "1 min 20 s"
+
+
+def test_progress_elsewhere_is_a_line_every_ten_percent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stream = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", stream)
+    progress = _progress.DownloadProgress("nano", 1000)
+    for done in range(0, 1001, 50):
+        progress.update(done)
+    progress.end()
+    lines = stream.getvalue().splitlines()
+    assert len(lines) == 10
+    assert lines[0] == "bugcrop: downloading nano: 10% (0.0 MB of 0.0 MB)"
+    assert lines[-1].startswith("bugcrop: downloading nano: 100%")
+
+
+def test_progress_without_standard_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "stderr", None)  # pythonw on Windows
+    progress = _progress.DownloadProgress("nano", 1000)
+    progress.update(500)
+    progress.end()
+    _progress.say("nothing to see")
 
 
 def test_retries_server_errors(server: Server, cache: Path) -> None:
     server.statuses = [503, 500]
-    assert _download.ensure_model(info_for(server.url)).read_bytes() == PAYLOAD
+    assert _download.download_model(info_for(server.url)).read_bytes() == PAYLOAD
     assert server.hits == 3
 
 
 def test_does_not_retry_a_missing_file(server: Server, cache: Path) -> None:
     server.statuses = [404]
     with pytest.raises(ModelDownloadError, match=r"404.*save it as"):
-        _download.ensure_model(info_for(server.url))
+        _download.download_model(info_for(server.url))
     assert server.hits == 1
 
 
 def test_rejects_a_corrupted_download(server: Server, cache: Path) -> None:
     with pytest.raises(ModelDownloadError, match="corrupted"):
-        _download.ensure_model(info_for(server.url, payload=b"something else"))
+        _download.download_model(info_for(server.url, payload=b"something else"))
     assert not list((cache / "models").iterdir())
 
 
-def test_offline_needs_the_model_in_cache(
-    server: Server, cache: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("BUGCROP_OFFLINE", "1")
-    with pytest.raises(ModelDownloadError, match="BUGCROP_OFFLINE"):
-        _download.ensure_model(info_for(server.url))
-    assert server.hits == 0
+def test_a_file_saved_by_hand_counts_as_downloaded(server: Server, cache: Path) -> None:
     target = cache / "models" / "test.onnx"
     target.parent.mkdir(parents=True)
     target.write_bytes(PAYLOAD)
-    assert _download.ensure_model(info_for(server.url)) == target
+    assert _download.cached_model(info_for(server.url)) == target
+    assert _download.download_model(info_for(server.url)) == target
+    assert server.hits == 0
 
 
 def test_unpublished_model_says_so(cache: Path) -> None:
     with pytest.raises(ModelDownloadError, match="no download address"):
-        _download.ensure_model(info_for(""))
+        _download.download_model(info_for(""))
 
 
 def test_waits_for_another_download(
-    server: Server, cache: Path, monkeypatch: pytest.MonkeyPatch
+    server: Server,
+    cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     folder = cache / "models"
     folder.mkdir(parents=True)
@@ -165,13 +233,16 @@ def test_waits_for_another_download(
     monkeypatch.setattr(time, "sleep", short_sleep)
     worker = threading.Thread(target=other_process_finishes)
     worker.start()
-    assert _download.ensure_model(info_for(server.url)).read_bytes() == PAYLOAD
+    assert _download.download_model(info_for(server.url)).read_bytes() == PAYLOAD
     worker.join()
     assert server.hits == 0  # the other process's file was used
+    err = capsys.readouterr().err
+    assert "another process is downloading nano; waiting for it" in err
+    assert "nano was downloaded by another process" in err
 
 
 def test_takes_over_an_abandoned_lock(
-    server: Server, cache: Path, caplog: pytest.LogCaptureFixture
+    server: Server, cache: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder = cache / "models"
     folder.mkdir(parents=True)
@@ -179,9 +250,8 @@ def test_takes_over_an_abandoned_lock(
     lock.touch()
     old = time.time() - 2 * _download.STALE
     os.utime(lock, (old, old))
-    with caplog.at_level(logging.WARNING, logger="bugcrop"):
-        assert _download.ensure_model(info_for(server.url)).read_bytes() == PAYLOAD
-    assert "abandoned" in caplog.text
+    assert _download.download_model(info_for(server.url)).read_bytes() == PAYLOAD
+    assert "abandoned" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -204,14 +274,10 @@ def test_cache_folder_per_system(
     assert _cache.cache_dir().as_posix().endswith(expected)
 
 
-def test_cache_folder_override_and_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cache_folder_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BUGCROP_CACHE_DIR", "~/models")
     assert _cache.cache_dir().name == "models"
     assert "~" not in str(_cache.cache_dir())
-    monkeypatch.setenv("BUGCROP_OFFLINE", "yes")
-    assert _cache.offline()
-    monkeypatch.setenv("BUGCROP_OFFLINE", "0")
-    assert not _cache.offline()
 
 
 def test_certificate_errors_explain_the_macos_fix(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -228,4 +294,4 @@ def test_gives_up_waiting_for_a_live_lock(cache: Path, monkeypatch: pytest.Monke
     (folder / "test.onnx.lock").touch()
     monkeypatch.setattr(_download, "WAIT", 0.0)
     with pytest.raises(ModelDownloadError, match="timed out waiting"):
-        _download.ensure_model(info_for("http://127.0.0.1:9/model.onnx"))
+        _download.download_model(info_for("http://127.0.0.1:9/model.onnx"))

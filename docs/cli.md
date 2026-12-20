@@ -1,11 +1,23 @@
 # Command line
 
 ```bash
+bugcrop download nano
 bugcrop crop INPUT... -o OUTPUT [options]
 ```
 
-`python -m bugcrop` works the same way. `INPUT` is any number of image files or folders;
-folders are walked recursively and their subfolders mirrored in `OUTPUT`.
+`python -m bugcrop` works the same way.
+
+## Downloading the model
+
+`bugcrop download nano` downloads the model once (130 MB), showing its progress; run again,
+it does nothing. `--force` downloads it again. `bugcrop crop` needs the model downloaded
+first.
+
+## Cropping
+
+`bugcrop crop` saves every organism found in the inputs. `INPUT` is any number of image
+files or folders; folders are walked recursively and their subfolders mirrored in
+`OUTPUT`.
 
 ```bash
 bugcrop crop photos/ -o crops/
@@ -13,7 +25,7 @@ bugcrop crop drawer1.tif drawer2.tif -o crops/ --background white --padding 0.2
 bugcrop crop collection/ -o out/ --save both --format png --skip-errors
 ```
 
-## Options
+### Options
 
 | Option | Default | Effect |
 |---|---|---|
@@ -28,7 +40,7 @@ bugcrop crop collection/ -o out/ --save both --format png --skip-errors
 | `--skip-errors` | | Record unreadable images in the manifest and go on |
 | `-q`, `--quiet` | | Print nothing but errors |
 
-## The manifest
+### The manifest
 
 Every run writes `OUTPUT/manifest.csv`, with one row per file written, per image without
 organisms and per image that could not be read:
@@ -52,6 +64,6 @@ it saved.
 | Status | Meaning |
 |---|---|
 | 0 | Done; with `--skip-errors`, failed images are in the manifest |
-| 1 | An image could not be read (without `--skip-errors`), or the model could not be loaded |
+| 1 | An image could not be read (without `--skip-errors`), the model could not be loaded, or its download failed |
 | 2 | Invalid options |
 | 130 | Interrupted (Ctrl+C) |

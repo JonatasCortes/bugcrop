@@ -1,6 +1,6 @@
-"""The ``bugcrop`` command: ``bugcrop crop INPUT... -o OUTPUT``.
+"""The ``bugcrop`` command: ``bugcrop download MODEL`` and ``bugcrop crop INPUT... -o OUTPUT``.
 
-It drives `Cropper` and saves what it finds, using only the standard library:
+``crop`` drives `Cropper` and saves what it finds, using only the standard library:
 ``argparse`` for the arguments, a one-line progress display on standard error and
 ``csv`` for the manifest.
 """
@@ -19,6 +19,7 @@ from bugcrop._background import Background, parse_background
 from bugcrop._enums import Device
 from bugcrop._errors import BugcropError
 from bugcrop._geometry import union
+from bugcrop._models._registry import model_names
 from bugcrop._version import __version__
 
 if TYPE_CHECKING:
@@ -70,6 +71,24 @@ def parser() -> argparse.ArgumentParser:
     )
     root.add_argument("--version", action="version", version=f"bugcrop {__version__}")
     commands = root.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    download = commands.add_parser(
+        "download",
+        help="download a model, once, before using it",
+        description=(
+            "Download models into the cache. A model already there is not downloaded again."
+        ),
+        epilog="Environment: BUGCROP_CACHE_DIR (where models are kept).",
+    )
+    download.add_argument(
+        "models",
+        nargs="+",
+        metavar="MODEL",
+        choices=model_names(),
+        help=f"one of: {', '.join(model_names())}",
+    )
+    download.add_argument(
+        "--force", action="store_true", help="download again even if the model is in the cache"
+    )
     crop = commands.add_parser(
         "crop",
         help="crop every organism in images or folders",
@@ -78,9 +97,9 @@ def parser() -> argparse.ArgumentParser:
             "every file written, image without organisms and image that failed."
         ),
         epilog=(
+            "The model must be downloaded first, with 'bugcrop download nano'. "
             "Folders are walked recursively and their subfolders mirrored in OUTPUT. "
-            "Existing files are overwritten. Environment: BUGCROP_CACHE_DIR (model cache), "
-            "BUGCROP_OFFLINE=1 (never download)."
+            "Existing files are overwritten. Environment: BUGCROP_CACHE_DIR (model cache)."
         ),
     )
     crop.add_argument("inputs", nargs="+", metavar="INPUT", help="image files or folders")
@@ -221,6 +240,21 @@ def _record(result: Result, manifest: Manifest, save: str, output: Path, fmt: st
     return len(result.crops)
 
 
+def download(args: argparse.Namespace, err: TextIO) -> int:
+    """Run ``bugcrop download``; return the exit status."""
+    from bugcrop._model import download as fetch
+
+    try:
+        fetch(args.models, force=args.force)
+    except BugcropError as error:
+        print(f"bugcrop: error: {error}", file=err)
+        return 1
+    except KeyboardInterrupt:
+        print("\nbugcrop: interrupted", file=err)
+        return 130
+    return 0
+
+
 def crop(args: argparse.Namespace, err: TextIO, progress: Progress) -> int:
     """Run ``bugcrop crop``; return the exit status."""
     from bugcrop._cropper import Cropper  # loads numpy and Pillow only when needed
@@ -292,6 +326,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return its exit status."""
     args = parser().parse_args(argv)
     err = sys.stderr
+    if args.command == "download":
+        return download(args, err)
     progress = Progress(err, enabled=not args.quiet)
     handler = _Handler(err, progress)
     logger = logging.getLogger("bugcrop")
