@@ -39,7 +39,7 @@ The model is not part of the package: download it once, before the first use.
     bugcrop.download("nano")
     ```
 
-The download (130 MB) shows its progress and its checksum is verified. Asking again does
+The download (68 MB) shows its progress and its checksum is verified. Asking again does
 nothing once the model is there, so a script can safely call `bugcrop.download("nano")`
 every time it starts; `force=True` (or `--force`) downloads it again. Using the library
 without the model raises `ModelNotFoundError`, whose message says how to download it.

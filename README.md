@@ -29,7 +29,7 @@ pip install bugcrop
 ```
 
 It needs Python 3.11 or newer and runs on Windows, macOS and Linux. Then download the
-model, once (130 MB):
+model, once (68 MB):
 
 ```bash
 bugcrop download nano

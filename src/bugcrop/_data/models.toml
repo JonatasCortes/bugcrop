@@ -3,10 +3,12 @@
 # knows exactly which weights it runs; the sha256 checksum guards the downloaded file.
 
 [nano]
-file = "bugcrop-nano-1.onnx"
-url = "https://huggingface.co/Jont1s/bugcrop-models/resolve/9822dc627ef44a6e7e906bf64daa31a0064cd50c/bugcrop-nano-1.onnx"
-sha256 = "61346b3075e17eb29720c95b8d096f088bc62bac16488622ba6772067bcd1fff"
-size = 129506767
+# The weights are stored in half precision (FP16), each followed by a cast back to FP32, so
+# the file is half the size and the model computes, and scores, exactly as in FP32.
+file = "bugcrop-nano-1-fp16.onnx"
+url = "https://huggingface.co/Jont1s/bugcrop-models/resolve/0e6678f32ecb0eb9914ca714b32caeab13630ef2/bugcrop-nano-1-fp16.onnx"
+sha256 = "76019eaac0a30cf026fd90570412843dcf5db42053c5ac32e61e4d5b41328dd6"
+size = 68472020
 license = "CC-BY-NC-SA-4.0"
 # Input side in pixels and the normalization the model was trained with (ImageNet).
 input = 312

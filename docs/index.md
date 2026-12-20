@@ -46,7 +46,7 @@ organism: they disappear with the background when you replace it.
 
 ## Good to know
 
-- The model is downloaded once, when you ask for it (`bugcrop download nano`, 130 MB);
+- The model is downloaded once, when you ask for it (`bugcrop download nano`, 68 MB);
   after that `bugcrop` works offline.
 - It takes about one second per photo on a laptop CPU.
 - It is most reliable on lab photos, field photos and collection drawers, and least

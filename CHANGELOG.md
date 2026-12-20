@@ -8,6 +8,11 @@ are versioned separately; every release notes which model it uses.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+A new interface that separates getting the model, finding organisms, choosing them and
+cutting them out. It replaces `Cropper`; before version 1.0 the interface may still change.
+
 ### Added
 
 - `bugcrop.download("nano")` and the `bugcrop download nano` command download the model,
@@ -45,6 +50,12 @@ are versioned separately; every release notes which model it uses.
 - `bugcrop crop --save`: the command saves one file per organism.
 - The `BUGCROP_OFFLINE` environment variable: only an explicit download uses the network.
 
+### Model
+
+- `bugcrop-nano-1-fp16`: the same weights as `bugcrop-nano-1`, stored in half precision
+  and computed in full precision, so the download is 68 MB instead of 130 MB with the same
+  results (mask AP 78.2 on the 233 reference photos) and the same speed.
+
 ## [0.1.0] - 2026-12-19
 
 First release.
@@ -77,5 +88,6 @@ First release.
   [how it works](https://jonatascortes.github.io/bugcrop/how-it-works/) for the results by
   kind of photo and the known limitations.
 
-[Unreleased]: https://github.com/JonatasCortes/bugcrop/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/JonatasCortes/bugcrop/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/JonatasCortes/bugcrop/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JonatasCortes/bugcrop/releases/tag/v0.1.0
