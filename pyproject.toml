@@ -82,8 +82,19 @@ dev = [
     "pre-commit>=4.0",
 ]
 
+# The training package in the development environment, so the editor resolves and
+# type-checks ``training/`` the way ``nox -s training`` does. Neither CI nor nox installs
+# default groups.
+training = ["bugcrop-train"]
+
 [tool.uv]
-default-groups = ["dev"]
+default-groups = ["dev", "training"]
+
+[tool.uv.sources]
+bugcrop-train = { workspace = true }
+
+[tool.uv.workspace]
+members = ["training"]
 
 # --------------------------------------------------------------------------- #
 # Build
@@ -130,7 +141,7 @@ include = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "training/src", "training/tests"]
 extend-exclude = ["src/bugcrop/_version.py"]
 
 [tool.ruff.lint]
@@ -164,6 +175,10 @@ ban-relative-imports = "all"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
 "noxfile.py" = ["D"]
+# The training pipeline is not a public API: docstrings are optional and random sampling
+# is not cryptographic.
+"training/**" = ["D1", "S311"]
+"training/tests/**" = ["D", "S101"]
 
 # --------------------------------------------------------------------------- #
 # Mypy
