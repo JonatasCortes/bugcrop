@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/JonatasCortes/bugcrop/actions/workflows/ci.yml/badge.svg)](https://github.com/JonatasCortes/bugcrop/actions/workflows/ci.yml)
 [![Docs](https://github.com/JonatasCortes/bugcrop/actions/workflows/docs.yml/badge.svg)](https://jonatascortes.github.io/bugcrop/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25455726.svg)](https://doi.org/10.5281/zenodo.25455726)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/JonatasCortes/bugcrop/blob/main/LICENSE)
 
 **Find every insect (and other small invertebrate) in your photos and save each one as its
@@ -116,6 +117,11 @@ If you use `bugcrop` in your research, please cite it, naming the version you us
 so the two together say exactly what produced your crops. The metadata are in
 [CITATION.cff](https://github.com/JonatasCortes/bugcrop/blob/main/CITATION.cff); GitHub's
 "Cite this repository" button turns them into APA or BibTeX.
+
+Every release is archived on Zenodo under the DOI
+[10.5281/zenodo.25455726](https://doi.org/10.5281/zenodo.25455726), which covers all
+versions. The Zenodo page also gives each version its own DOI: cite that one to name the
+exact version you used.
 
 ## License
 
