@@ -1,0 +1,19 @@
+{
+ "about": "Test images replaced by the reviewer under the replacement rules of PROTOCOL.md, with the reason.",
+ "replaced": {
+  "gbif-1994913025": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-6177022478": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-1269739294": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-4131549996": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-3900837316": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-6925135750": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-3916163646": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-4066445920": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-1999106959": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "gbif-3340054278": "rule 3: a plant or alga specimen (herbarium sheet, packet or label), not an insect collection setting",
+  "commons-35105645": "rule 3: a single specimen, not a drawer, case or bulk sample",
+  "commons-93922869": "rule 3: a single specimen, not a drawer, case or bulk sample",
+  "commons-69158031": "rule 3: a live beetle in the field, not a collection",
+  "commons-156446316": "rule 3: a museum gallery where no specimen can be made out"
+ }
+}

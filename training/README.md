@@ -23,7 +23,7 @@ are annotated ([PROTOCOL.md](data/test-v1/PROTOCOL.md)). It was built in three s
 uv run bugcrop-train testset select --earlier runs/pilot/pilot/images.jsonl
 
 # 2. Download them in order until each part is full; the rest stay as ordered reserves.
-#    Near-duplicates of earlier images are rejected.
+#    Copies of earlier images are rejected.
 uv run bugcrop-train testset fetch --earlier-images runs/pilot/pilot/images
 
 # 3. Draw contact sheets to look the images over.

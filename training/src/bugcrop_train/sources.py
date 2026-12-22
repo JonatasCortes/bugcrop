@@ -71,10 +71,14 @@ def by_observer(record: dict[str, Any]) -> str:
 
 
 def by_plate(record: dict[str, Any]) -> str:
-    """iBOL: specimens are photographed by plate (``CBG-B24669-G07`` is well G07 of a plate)."""
+    """iBOL: specimens are photographed in series, numbered within a project or plate.
+
+    The catalogue number without its last part names the series: ``CBG-B24669-G07`` is
+    well G07 of plate ``CBG-B24669``, ``DZMB_HET_0150`` is specimen 150 of ``DZMB_HET``.
+    """
     catalog = str(record.get("catalogNumber") or "")
-    plate, sep, _ = catalog.rpartition("-")
-    return f"ibol-plate:{plate}" if sep and "-" in plate else f"gbif:{record.get('key')}"
+    series = re.sub(r"[-_][^-_]*$", "", catalog)
+    return f"ibol-plate:{series}" if series != catalog else f"gbif:{record.get('key')}"
 
 
 def by_author(credit: str) -> str:
@@ -148,6 +152,7 @@ def gbif(
     taxa: tuple[str, ...] = (),
     spread: str = "familyKey",
     per_group: int = 1,
+    per_draw: int = 1,
     rounds: int = 3,
     workers: int = 8,
     **filters: str,
@@ -155,10 +160,11 @@ def gbif(
     """Sample ``count`` occurrences with images, at most ``per_group`` per leakage group.
 
     The values of the ``spread`` facet (families, or institutions with ``datasetKey``) are
-    visited in random order, one random page of 20 records each, so that every family or
-    institution has the same chance instead of the largest dominating; small offsets keep
-    GBIF fast (deep pages take ~30 s each). Records whose group is in ``exclude`` are
-    skipped.
+    visited in random order, one random page of 20 records each, and at most ``per_draw``
+    records are taken from a page: every family or institution then has the same chance
+    instead of the largest dominating, and a handful of families cannot fill the sample.
+    Small offsets keep GBIF fast (deep pages take ~30 s each). Records whose group is in
+    ``exclude`` are skipped.
     """
     params: dict[str, Any] = {"mediaType": "StillImage", "license": list(GBIF_LICENSES), **filters}
     if taxa:
@@ -192,7 +198,10 @@ def gbif(
         for start in range(0, len(draws), 4 * workers):
             for records in pool.map(fetch, draws[start : start + 4 * workers]):
                 rng.shuffle(records)
+                drawn = 0
                 for record in records:
+                    if drawn >= per_draw:
+                        break
                     name = group(record)
                     if name in exclude or taken[name] >= per_group:
                         continue
@@ -201,6 +210,7 @@ def gbif(
                         continue
                     seen.add(candidate.id)
                     taken[name] += 1
+                    drawn += 1
                     found.append(candidate)
             if len(found) >= count:
                 break

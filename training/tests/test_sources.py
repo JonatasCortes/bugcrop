@@ -23,8 +23,9 @@ def test_leakage_groups() -> None:
     assert (
         sources.by_plate({"key": 1, "catalogNumber": "CBG-B24669-G07"}) == "ibol-plate:CBG-B24669"
     )
+    assert sources.by_plate({"key": 1, "catalogNumber": "DZMB_HET_0150"}) == "ibol-plate:DZMB_HET"
+    assert sources.by_plate({"key": 1, "catalogNumber": "AB-12"}) == "ibol-plate:AB"
     assert sources.by_plate({"key": 1, "catalogNumber": "G07"}) == "gbif:1"
-    assert sources.by_plate({"key": 1, "catalogNumber": "AB-12"}) == "gbif:1"
     credit = '<a href="//commons.wikimedia.org/wiki/User:Jo">Jo &amp; Bo</a>'
     assert sources.by_author(credit) == "commons-author:jo & bo"
     assert sources.by_author("") == "commons-author:unknown"

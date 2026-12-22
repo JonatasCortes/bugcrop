@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from bugcrop_train import testset
+from bugcrop_train import images, testset
 
 DATA = Path("training/data/test-v1")
 WORK = Path("runs/test-v1")
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         nargs="*",
         default=[],
-        help="folders of earlier images, for near-duplicates",
+        help="folders of earlier images, to reject copies of them",
     )
     fetch.add_argument("--out", type=Path, default=DATA)
     fetch.add_argument("--work", type=Path, default=WORK)
@@ -55,10 +55,11 @@ def main(argv: list[str] | None = None) -> None:
             )
         testset.select(args.out, frozenset(earlier), args.seed)
     elif args.step == "fetch":
-        hashes: list[int] = []
+        earlier_prints: list[tuple[str, images.Fingerprint]] = []
         for i, folder in enumerate(args.earlier_images):
-            hashes += testset.hashes_of(folder, work / "cache" / f"earlier-hashes-{i}.txt")
-        testset.fetch(args.out, work / "images", hashes)
+            cache = work / "cache" / f"earlier-fingerprints-{i}.txt"
+            earlier_prints += testset.fingerprints_of(folder, cache)
+        testset.fetch(args.out, work, earlier_prints)
     else:
         for path in testset.sheets(args.out, work / "images", work / "sheets"):
             print(path)

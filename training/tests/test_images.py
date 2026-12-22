@@ -54,9 +54,31 @@ def test_check_rejects_other_formats() -> None:
         images.check(buffer.getvalue())
 
 
-def test_dhash_finds_the_same_photo_resized() -> None:
+def test_same_photo_survives_resizing_and_recompression() -> None:
     original = Image.open(io.BytesIO(distinct_jpeg(1)))
-    smaller = original.resize((225, 200))
+    buffer = io.BytesIO()
+    original.resize((225, 200)).save(buffer, "JPEG", quality=70)
+    copy = Image.open(io.BytesIO(buffer.getvalue()))
+    assert images.same_photo(images.fingerprint(original), images.fingerprint(copy))
     other = Image.open(io.BytesIO(distinct_jpeg(2)))
-    assert images.distance(images.dhash(original), images.dhash(smaller)) <= 2
-    assert images.distance(images.dhash(original), images.dhash(other)) > 10
+    assert not images.same_photo(images.fingerprint(original), images.fingerprint(other))
+
+
+def test_plain_pictures_with_matching_hashes_are_not_the_same_photo() -> None:
+    # Two nearly blank sheets: their difference hashes are noise and may match by chance,
+    # but the pixels (here, one dark speck each, in different places) tell them apart.
+    first = Image.new("L", (600, 400), 235)
+    second = first.copy()
+    first.paste(60, (100, 100, 220, 180))
+    second.paste(60, (400, 250, 520, 330))
+    a, b = images.fingerprint(first), images.fingerprint(second)
+    forced = images.Fingerprint(a.dhash, b.aspect, b.thumb)
+    assert not images.same_photo(a, forced)
+    assert images.same_photo(a, images.Fingerprint.from_text(a.to_text()))
+
+
+def test_different_shapes_are_not_the_same_photo() -> None:
+    image = Image.open(io.BytesIO(distinct_jpeg(1)))
+    wide = images.fingerprint(image)
+    tall = images.Fingerprint(wide.dhash, wide.aspect / 1.5, wide.thumb)
+    assert not images.same_photo(wide, tall)

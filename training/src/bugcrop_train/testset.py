@@ -7,7 +7,7 @@ come near it:
   plate, Commons author, external dataset) that no training or development image uses;
 * some trap datasets are reserved for testing as a whole, so they measure how well a model
   handles traps it has never seen;
-* near-duplicates of earlier images (the same photo published twice) are rejected.
+* copies of earlier images (the same photo published twice) are rejected.
 
 Building it takes three commands: ``select`` draws the candidates and writes the list of
 held-out groups, ``fetch`` downloads them in order until each part reaches its quota (the
@@ -34,7 +34,6 @@ if TYPE_CHECKING:
 
 POOL = 3  # candidates per test image: reserves replace failed, duplicate or rejected ones
 CAP = 30  # most organisms per image in sources that count them (hand annotation time)
-NEAR = 6  # hash distance at or below which two images count as the same photo
 Finder = Callable[[int, random.Random, frozenset[str]], list[Candidate]]
 
 AMI_TRAPS = Archive(
@@ -95,17 +94,23 @@ def parts() -> tuple[Part, ...]:
 
     return (
         Part("pinned", "museum insects", 45, gbif("pinned", taxa=("Insecta",), **museum)),
-        Part("drawer", "drawers", 35, commons("drawer", "Insect collections", per_group=3)),
-        Part("field", "iNaturalist", 50, gbif("field", taxa=("Insecta", "Arachnida"), **observer)),
-        Part("trap", "AMI light traps", 14, archive("trap", AMI_TRAPS, scan=150)),
-        Part("trap", "yellow glue traps", 10, archive("trap", YELLOW_GLUE, scan=225)),
-        Part("trap", "pitfall traps", 8, archive("trap", PITFALL, scan=150)),
         Part(
-            "trap",
-            "Commons light traps",
-            8,
-            commons("trap", "Moth traps", "Light traps", per_group=2),
+            "drawer",
+            "drawers",
+            35,
+            commons(
+                "drawer",
+                "Insect collection cases",
+                "Insect collection drawers",
+                "Beetle collections",
+                "Riker mount",
+                per_group=3,
+            ),
         ),
+        Part("field", "iNaturalist", 50, gbif("field", taxa=("Insecta", "Arachnida"), **observer)),
+        Part("trap", "AMI light traps", 18, archive("trap", AMI_TRAPS, scan=200)),
+        Part("trap", "yellow glue traps", 10, archive("trap", YELLOW_GLUE, scan=225)),
+        Part("trap", "pitfall traps", 12, archive("trap", PITFALL, scan=150)),
         Part(
             "lab",
             "iBOL",
@@ -205,19 +210,29 @@ def select(
     """Draw ``POOL`` times the quota of candidates per part; write them and the held-out groups.
 
     Writes ``candidates.jsonl`` (in the order ``fetch`` uses them) and ``holdout.json``: the
-    groups of every candidate, reserves included, which training must never use.
+    groups of every candidate, reserves included, which training must never use. The list
+    is written after each part, and parts already in it are kept, so an interrupted run
+    resumes; delete the file to draw again.
     """
-    rows: list[dict[str, Any]] = []
-    taken = set(earlier)
-    for part in chosen or parts():
+    path = out / "candidates.jsonl"
+    done = read_jsonl(path) if path.exists() else []
+    taken = set(earlier) | {r["group"] for r in done if not r["group"].startswith("zenodo:")}
+    out.mkdir(parents=True, exist_ok=True)
+    all_parts = list(chosen or parts())
+    for part in all_parts:
+        if any(r["part"] == part.name for r in done):
+            continue
         rng = random.Random(f"{seed}:{part.domain}:{part.name}")
         found = part.find(POOL * part.quota, rng, frozenset(taken))
-        print(f"{part.domain:9} {part.name:22} {len(found):4} candidates for {part.quota}")
-        for rank, candidate in enumerate(found):
-            rows.append({"part": part.name, "rank": rank, **asdict(candidate)})
+        print(
+            f"{part.domain:9} {part.name:22} {len(found):4} candidates for {part.quota}", flush=True
+        )
+        done += [{"part": part.name, "rank": i, **asdict(c)} for i, c in enumerate(found)]
         taken.update(c.group for c in found if not c.group.startswith("zenodo:"))
-    out.mkdir(parents=True, exist_ok=True)
-    write_jsonl(out / "candidates.jsonl", rows)
+        write_jsonl(path, done)
+    order = {p.name: i for i, p in enumerate(all_parts)}
+    rows = sorted(done, key=lambda r: (order.get(r["part"], len(order)), r["rank"]))
+    write_jsonl(path, rows)
     holdout = {
         "about": (
             "Leakage groups of the bugcrop test set. Training and validation images must "
@@ -251,38 +266,48 @@ class Downloader:
         return net.fetch(url)
 
 
-def hashes_of(folder: Path, cache: Path) -> list[int]:
-    """Return the difference hashes of the images in ``folder``, cached in ``cache``."""
+def fingerprints_of(folder: Path, cache: Path) -> list[tuple[str, images.Fingerprint]]:
+    """Return ``(file stem, fingerprint)`` of the images in ``folder``, cached in ``cache``."""
     if cache.exists():
-        return [int(h, 16) for h in cache.read_text().split()]
-    found: list[int] = []
+        lines = cache.read_text().splitlines()
+        return [
+            (n, images.Fingerprint.from_text(t)) for n, _, t in (x.partition(" ") for x in lines)
+        ]
+    found: list[tuple[str, images.Fingerprint]] = []
     for path in sorted(folder.iterdir()):
         if path.suffix.lower() in sources.IMAGE_SUFFIXES:
             with Image.open(path) as image:
-                found.append(images.dhash(ImageOps.exif_transpose(image)))
+                found.append((path.stem, images.fingerprint(ImageOps.exif_transpose(image))))
     cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text("\n".join(f"{h:016x}" for h in found) + "\n")
+    cache.write_text("".join(f"{n} {f.to_text()}\n" for n, f in found))
     return found
 
 
 def fetch(
     out: Path,
-    image_dir: Path,
-    earlier_hashes: list[int],
+    work: Path,
+    earlier: list[tuple[str, images.Fingerprint]],
     download: Callable[[str], bytes] | None = None,
 ) -> list[dict[str, Any]]:
     """Download candidates in order until every part reaches its quota.
 
+    Images listed in ``replaced.json`` (the reviewer's decisions under the replacement
+    rules, with their reasons) are rejected without looking at them again.
+
     Writes ``images.jsonl``: each candidate with its ``status`` (``test``, ``reserve`` or
-    ``rejected: <reason>``) and, for downloaded ones, file name, size and hashes. Images
-    already in ``image_dir`` are reused, so an interrupted run resumes.
+    ``rejected: <reason>``) and, for test images, file name, size and hashes. Test images go
+    to ``work/images``; every download is also kept in ``work/downloads``, so running the
+    command again (after an interruption, or with new rules) downloads nothing twice.
     """
     get = download or Downloader()
     quotas = {p.name: p.quota for p in parts()}
     rows = read_jsonl(out / "candidates.jsonl")
+    replaced = replacements(out)
     accepted: dict[str, int] = {}
-    seen = list(earlier_hashes)
-    image_dir.mkdir(parents=True, exist_ok=True)
+    seen = list(earlier)
+    image_dir, downloads = work / "images", work / "downloads"
+    for folder in (image_dir, downloads):
+        folder.mkdir(parents=True, exist_ok=True)
     result: list[dict[str, Any]] = []
     for row in rows:
         row = {k: v for k, v in row.items() if k in CANDIDATE_KEYS}
@@ -290,19 +315,24 @@ def fetch(
         if accepted.get(part, 0) >= quotas.get(part, 0):
             result.append({**row, "status": "reserve"})
             continue
+        if row["id"] in replaced:
+            result.append({**row, "status": f"rejected: {replaced[row['id']]}"})
+            continue
+        kept = downloads / str(row["id"])
         try:
-            stored = next(image_dir.glob(f"{row['id']}.*"), None)
-            checked = images.check(stored.read_bytes() if stored else get(str(row["url"])))
+            if not kept.exists():
+                kept.write_bytes(get(str(row["url"])))
+            checked = images.check(kept.read_bytes())
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
             result.append({**row, "status": f"rejected: {error}"[:200]})
             continue
-        if any(images.distance(checked.dhash, h) <= NEAR for h in seen):
-            result.append({**row, "status": "rejected: near-duplicate of an earlier image"})
+        twin = next((n for n, f in seen if images.same_photo(checked.fingerprint, f)), None)
+        if twin is not None:
+            result.append({**row, "status": f"rejected: same photo as {twin}"})
             continue
         name = f"{row['id']}{checked.extension}"
-        if stored is None:
-            (image_dir / name).write_bytes(checked.data)
-        seen.append(checked.dhash)
+        (image_dir / name).write_bytes(checked.data)
+        seen.append((str(row["id"]), checked.fingerprint))
         accepted[part] = accepted.get(part, 0) + 1
         result.append(
             {
@@ -311,21 +341,30 @@ def fetch(
                 "file": name,
                 "width": checked.width,
                 "height": checked.height,
-                "sha256": _sha256(image_dir / name),
-                "dhash": f"{checked.dhash:016x}",
+                "sha256": hashlib.sha256(checked.data).hexdigest(),
+                "dhash": f"{checked.fingerprint.dhash:016x}",
             }
         )
+    tested = {str(r["file"]) for r in result if r["status"] == "test"}
+    for path in image_dir.iterdir():
+        if path.name not in tested:
+            path.unlink()  # a test image under earlier rules, now a reserve or rejected
     write_jsonl(out / "images.jsonl", result)
     for part, quota in quotas.items():
-        print(f"{part:22} {accepted.get(part, 0):3} of {quota}")
+        print(f"{part:22} {accepted.get(part, 0):3} of {quota}", flush=True)
     return result
 
 
+def replacements(out: Path) -> dict[str, str]:
+    """Return the reviewer's replacements, ``{image id: reason}``, from ``replaced.json``."""
+    path = out / "replaced.json"
+    if not path.exists():
+        return {}
+    data: dict[str, str] = json.loads(path.read_text(encoding="utf-8"))["replaced"]
+    return data
+
+
 CANDIDATE_KEYS = {"part", "rank", *(f.name for f in fields(Candidate))}
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 # --------------------------------------------------------------------------- #

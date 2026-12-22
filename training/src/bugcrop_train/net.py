@@ -15,13 +15,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections import OrderedDict
 from typing import Any
 
 USER_AGENT = "bugcrop-train (+https://github.com/JonatasCortes/bugcrop)"
 MAX_BYTES = 40 * 2**20
 ATTEMPTS = 4
 CHUNK = 4 * 2**20
-READ_AHEAD = 2**20
+BLOCK = 2**18
+CACHED_BLOCKS = 256  # 64 MiB
 
 
 def retry_after(error: OSError, attempt: int) -> float | None:
@@ -82,14 +84,18 @@ def content_length(url: str) -> int:
 
 
 class RemoteFile:
-    """A read-only, seekable file over HTTP range requests (what ``zipfile`` needs)."""
+    """A read-only, seekable file over HTTP range requests (what ``zipfile`` needs).
+
+    Data is fetched and kept in aligned blocks, so that the many small reads of a zip
+    archive (headers, then 4 KiB pieces; small files stored next to each other) cost one
+    request per block instead of one each.
+    """
 
     def __init__(self, url: str, size: int | None = None) -> None:
         self.url = url
         self.size = content_length(url) if size is None else size
         self._pos = 0
-        self._start = 0
-        self._buffer = b""
+        self._blocks: OrderedDict[int, bytes] = OrderedDict()
 
     def seekable(self) -> bool:
         return True
@@ -104,27 +110,44 @@ class RemoteFile:
 
     def read(self, n: int = -1) -> bytes:
         stop = self.size if n < 0 else min(self._pos + n, self.size)
+        if stop <= self._pos:
+            return b""
+        first, last = self._pos // BLOCK, (stop - 1) // BLOCK
         out = bytearray()
-        while self._pos < stop:
-            offset = self._pos - self._start
-            if 0 <= offset < len(self._buffer):
-                piece = self._buffer[offset : offset + stop - self._pos]
-            else:
-                # Small reads (zipfile asks for 4 KiB at a time) are served from one
-                # larger request instead of one request each.
-                end = min(self._pos + max(stop - self._pos, READ_AHEAD), self.size)
-                piece = self._get(self._pos, min(end, self._pos + CHUNK))
-                self._start, self._buffer = self._pos, piece
-                piece = piece[: stop - self._pos]
-            out += piece
-            self._pos += len(piece)
-        return bytes(out)
+        index = first
+        while index <= last:
+            if index in self._blocks:
+                self._blocks.move_to_end(index)
+                out += self._blocks[index]
+                index += 1
+                continue
+            run = index
+            while run <= last and run not in self._blocks and run - index < CHUNK // BLOCK:
+                run += 1
+            data = self._get(index * BLOCK, min(run * BLOCK, self.size))
+            for i in range(index, run):
+                block = data[(i - index) * BLOCK : (i - index + 1) * BLOCK]
+                self._blocks[i] = block
+                out += block
+            while len(self._blocks) > CACHED_BLOCKS:
+                self._blocks.popitem(last=False)
+            index = run
+        skip = self._pos - first * BLOCK
+        result = bytes(out[skip : skip + stop - self._pos])
+        self._pos = stop
+        return result
 
     def _get(self, start: int, stop: int) -> bytes:
-        data = _open(self.url, {"Range": f"bytes={start}-{stop - 1}"}, stop - start)
-        if not data:
-            raise OSError(f"empty answer for bytes {start}-{stop - 1} of {self.url}")
-        return data
+        # Servers sometimes end a large answer early: ask again for what is missing.
+        data = b""
+        for attempt in range(ATTEMPTS):
+            data += _open(
+                self.url, {"Range": f"bytes={start + len(data)}-{stop - 1}"}, stop - start
+            )
+            if len(data) >= stop - start:
+                return data[: stop - start]
+            time.sleep(2.0**attempt)
+        raise OSError(f"got {len(data)} bytes for bytes {start}-{stop - 1} of {self.url}")
 
 
 def remote_zip(url: str) -> zipfile.ZipFile:

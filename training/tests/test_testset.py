@@ -4,6 +4,8 @@ import io
 import json
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from _helpers import distinct_jpeg
 from bugcrop_train import __main__ as cli
 from bugcrop_train import sources, testset
@@ -13,8 +15,6 @@ if TYPE_CHECKING:
     import random
     import zipfile
     from pathlib import Path
-
-    import pytest
 
 
 def _echo(url: str) -> bytes:
@@ -69,6 +69,35 @@ def test_select_writes_candidates_and_holdout(
     assert "g:field-0" in holdout["groups"]
     assert "zenodo:1" in holdout["groups"]  # not one of the reserved datasets
     assert len(testset.read_jsonl(tmp_path / "candidates.jsonl")) == len(rows)
+
+
+def test_select_resumes_an_interrupted_run(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def find(name: str, fail: bool) -> testset.Finder:
+        def run(n: int, _rng: random.Random, _ex: frozenset[str]) -> list[Candidate]:
+            calls.append(name)
+            if fail:
+                raise KeyboardInterrupt
+            return _candidates(name, n)
+
+        return run
+
+    first = (
+        testset.Part("field", "a", 1, find("a", False)),
+        testset.Part("field", "b", 1, find("b", True)),
+    )
+    with pytest.raises(KeyboardInterrupt):
+        testset.select(tmp_path, frozenset(), 7, first)
+    assert {r["part"] for r in testset.read_jsonl(tmp_path / "candidates.jsonl")} == {"a"}
+
+    second = (
+        testset.Part("field", "a", 1, find("a", True)),
+        testset.Part("field", "b", 1, find("b", False)),
+    )
+    rows = testset.select(tmp_path, frozenset(), 7, second)
+    assert calls == ["a", "b", "b"]
+    assert [r["part"] for r in rows] == ["a"] * 3 + ["b"] * 3
 
 
 def test_select_hides_earlier_and_taken_groups(tmp_path: Path) -> None:
@@ -129,7 +158,7 @@ def test_fetch_fills_quotas_and_keeps_reserves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(testset, "parts", _parts)
-    out, images = tmp_path / "data", tmp_path / "images"
+    out, work = tmp_path / "data", tmp_path / "work"
     rows = [
         {"part": "field", "rank": i, **c.__dict__} for i, c in enumerate(_candidates("field", 5))
     ]
@@ -149,25 +178,39 @@ def test_fetch_fills_quotas_and_keeps_reserves(
         calls.append(url)
         return payloads[url]
 
-    result = testset.fetch(out, images, [], download)
+    result = testset.fetch(out, work, [], download)
     statuses = [r["status"] for r in result]
     assert statuses[0].startswith("rejected: not a readable image")
-    assert statuses[1:] == [
-        "test",
-        "rejected: near-duplicate of an earlier image",
-        "test",
-        "reserve",
-        "test",
-    ]
+    assert statuses[1:] == ["test", "rejected: same photo as field-1", "test", "reserve", "test"]
+    images = work / "images"
     assert sorted(p.name for p in images.iterdir()) == ["field-1.jpg", "field-3.jpg", "trap-0.jpg"]
     assert "https://x/field/4" not in calls
     assert result[1]["sha256"]
     assert result[1]["width"] == 450
 
     calls.clear()
-    again = testset.fetch(out, images, [], download)  # resumes from the stored files
+    (images / "stale.jpg").write_bytes(b"from an earlier run")
+    again = testset.fetch(out, work, [], download)  # everything comes from the cache
     assert [r["status"] for r in again] == statuses
-    assert set(calls) == {"https://x/field/0", "https://x/field/2"}
+    assert calls == []
+    assert not (images / "stale.jpg").exists()
+
+
+def test_fetch_applies_the_reviewers_replacements(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(testset, "parts", _parts)
+    out = tmp_path / "data"
+    rows = [
+        {"part": "field", "rank": i, **c.__dict__} for i, c in enumerate(_candidates("field", 3))
+    ]
+    _write_candidates(out, rows)
+    (out / "replaced.json").write_text(
+        json.dumps({"replaced": {"field-0": "rule 3: a herbarium sheet"}})
+    )
+    payloads = {f"https://x/field/{i}": distinct_jpeg(30 + i) for i in range(3)}
+    result = testset.fetch(out, tmp_path / "work", [], payloads.__getitem__)
+    assert [r["status"] for r in result] == ["rejected: rule 3: a herbarium sheet", "test", "test"]
 
 
 def test_fetch_rejects_copies_of_earlier_images(
@@ -178,14 +221,15 @@ def test_fetch_rejects_copies_of_earlier_images(
     earlier.mkdir()
     (earlier / "old.jpg").write_bytes(distinct_jpeg(1))
     (earlier / "notes.txt").write_text("not an image")
-    hashes = testset.hashes_of(earlier, tmp_path / "cache" / "hashes.txt")
-    assert len(hashes) == 1
-    assert testset.hashes_of(tmp_path / "missing", tmp_path / "cache" / "hashes.txt") == hashes
+    cache = tmp_path / "cache" / "prints.txt"
+    prints = testset.fingerprints_of(earlier, cache)
+    assert [name for name, _ in prints] == ["old"]
+    assert testset.fingerprints_of(tmp_path / "missing", cache) == prints
 
     out = tmp_path / "data"
     _write_candidates(out, [{"part": "field", "rank": 0, **_candidates("field", 1)[0].__dict__}])
-    result = testset.fetch(out, tmp_path / "images", hashes, lambda _url: distinct_jpeg(1))
-    assert result[0]["status"] == "rejected: near-duplicate of an earlier image"
+    result = testset.fetch(out, tmp_path / "work", prints, lambda _url: distinct_jpeg(1))
+    assert result[0]["status"] == "rejected: same photo as old"
 
 
 def test_downloader_reads_archive_members(

@@ -59,9 +59,14 @@ def test_small_reads_share_one_request(monkeypatch: pytest.MonkeyPatch) -> None:
     server = Server(data)
     monkeypatch.setattr(net, "_open", server)
     remote = net.RemoteFile("https://example.org/x", size=len(data))
-    for _ in range(100):
+    for _ in range(50):
         remote.read(4096)
     assert server.requests == 1
+    remote.seek(2 * 2**20)
+    remote.read(10)
+    remote.seek(100)
+    remote.read(10)  # still cached
+    assert server.requests == 2
 
 
 def test_remote_zip_extracts_one_member(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -72,9 +77,23 @@ def test_remote_zip_extracts_one_member(monkeypatch: pytest.MonkeyPatch) -> None
         assert zf.read("b/c.txt") == b"gamma"
 
 
+def test_short_answers_are_completed(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = bytes(range(256)) * 4
+    server = Server(data)
+
+    def stingy(url: str, headers: dict[str, str], limit: int) -> bytes:
+        return server(url, headers, limit)[:300]
+
+    monkeypatch.setattr(net, "_open", stingy)
+    monkeypatch.setattr("time.sleep", _no_sleep)
+    assert net.RemoteFile("https://example.org/x", size=len(data)).read() == data
+    assert server.requests == 4
+
+
 def test_empty_range_answer_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(net, "_open", _empty)
-    with pytest.raises(OSError, match="empty answer"):
+    monkeypatch.setattr("time.sleep", _no_sleep)
+    with pytest.raises(OSError, match="got 0 bytes"):
         net.RemoteFile("https://example.org/x", size=10).read(5)
 
 
