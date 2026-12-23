@@ -9,9 +9,9 @@ come near it:
   handles traps it has never seen;
 * copies of earlier images (the same photo published twice) are rejected.
 
-Building it takes three commands: ``select`` draws the candidates and writes the list of
-held-out groups, ``fetch`` downloads them in order until each part reaches its quota (the
-rest stay as ordered reserves), and ``sheets`` draws contact sheets to look them over.
+Building it takes two commands: ``select`` draws the candidates and writes the list of
+held-out groups, and ``fetch`` downloads them in order until each part reaches its quota
+(the rest stay as ordered reserves).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, fields
 from typing import TYPE_CHECKING, Any
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 
 from bugcrop_train import images, net, sources
 from bugcrop_train.sources import Archive, Candidate
@@ -390,36 +390,6 @@ def replacements(out: Path) -> dict[str, str]:
 
 
 CANDIDATE_KEYS = {"part", "rank", *(f.name for f in fields(Candidate))}
-
-
-# --------------------------------------------------------------------------- #
-# sheets
-# --------------------------------------------------------------------------- #
-
-
-def sheets(out: Path, image_dir: Path, sheet_dir: Path, per_sheet: int = 20) -> list[Path]:
-    """Draw contact sheets of the test images, per domain, with each image's id."""
-    rows = [r for r in read_jsonl(out / "images.jsonl") if r["status"] == "test"]
-    sheet_dir.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
-    cell, cols = 300, 5
-    for domain in dict.fromkeys(str(r["domain"]) for r in rows):
-        chosen = [r for r in rows if r["domain"] == domain]
-        for page, start in enumerate(range(0, len(chosen), per_sheet), 1):
-            batch = chosen[start : start + per_sheet]
-            rows_n = -(-len(batch) // cols)
-            sheet = Image.new("RGB", (cols * cell, rows_n * (cell + 20)), "white")
-            draw = ImageDraw.Draw(sheet)
-            for i, row in enumerate(batch):
-                x, y = (i % cols) * cell, (i // cols) * (cell + 20)
-                with Image.open(image_dir / str(row["file"])) as image:
-                    thumb = ImageOps.contain(image.convert("RGB"), (cell - 6, cell - 6))
-                sheet.paste(thumb, (x + 3, y + 3))
-                draw.text((x + 4, y + cell), str(row["id"])[:44], fill="black")
-            path = sheet_dir / f"{domain}-{page}.jpg"
-            sheet.save(path, quality=85)
-            written.append(path)
-    return written
 
 
 # --------------------------------------------------------------------------- #

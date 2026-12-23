@@ -287,7 +287,7 @@ def test_downloader_reads_archive_members(
     assert get("https://x/y.jpg") == b"https://x/y.jpg"
 
 
-def test_cli_runs_the_three_steps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_runs_both_steps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(testset, "parts", _parts)
     payloads = {f"https://x/field/{i}": distinct_jpeg(10 + i) for i in range(6)}
     payloads |= {f"https://x/trap/{i}": distinct_jpeg(20 + i) for i in range(3)}
@@ -301,8 +301,11 @@ def test_cli_runs_the_three_steps(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
     cli.main(["testset", "select", "--earlier", str(earlier), *common])
     cli.main(["testset", "fetch", "--earlier-images", str(older), *common])
-    cli.main(["testset", "sheets", *common])
 
     statuses = [r["status"] for r in testset.read_jsonl(out / "images.jsonl")]
     assert statuses.count("test") == 3
-    assert sorted(p.name for p in (work / "sheets").iterdir()) == ["field-1.jpg", "trap-1.jpg"]
+    assert sorted(p.name for p in (work / "images").iterdir()) == [
+        "field-0.jpg",
+        "field-1.jpg",
+        "trap-0.jpg",
+    ]

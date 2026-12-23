@@ -1,4 +1,4 @@
-"""Command line: ``bugcrop-train testset select|fetch|sheets``."""
+"""Command line: ``bugcrop-train testset select|fetch``."""
 
 from __future__ import annotations
 
@@ -41,10 +41,6 @@ def main(argv: list[str] | None = None) -> None:
     fetch.add_argument("--out", type=Path, default=DATA)
     fetch.add_argument("--work", type=Path, default=WORK)
 
-    sheets = test.add_parser("sheets", help="draw contact sheets of the test images")
-    sheets.add_argument("--out", type=Path, default=DATA)
-    sheets.add_argument("--work", type=Path, default=WORK)
-
     args = parser.parse_args(argv)
     work: Path = args.work
     if args.step == "select":
@@ -54,15 +50,12 @@ def main(argv: list[str] | None = None) -> None:
                 testset.read_jsonl(path), work / "cache" / "earlier-gbif.jsonl"
             )
         testset.select(args.out, frozenset(earlier), args.seed)
-    elif args.step == "fetch":
+    else:
         earlier_prints: list[tuple[str, images.Fingerprint]] = []
         for i, folder in enumerate(args.earlier_images):
             cache = work / "cache" / f"earlier-fingerprints-{i}.txt"
             earlier_prints += testset.fingerprints_of(folder, cache)
         testset.fetch(args.out, work, earlier_prints)
-    else:
-        for path in testset.sheets(args.out, work / "images", work / "sheets"):
-            print(path)
 
 
 if __name__ == "__main__":

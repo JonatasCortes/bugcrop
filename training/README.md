@@ -15,7 +15,7 @@ uvx nox -s training                     # type checks and tests, as in CI
 ## The independent test set
 
 `data/test-v1/` describes the test set: which public images it holds, why, and how they
-are annotated ([PROTOCOL.md](data/test-v1/PROTOCOL.md)). It was built in three steps:
+are annotated ([PROTOCOL.md](data/test-v1/PROTOCOL.md)). It was built in two steps:
 
 ```bash
 # 1. Draw candidates, keeping away from the groups of earlier images (the first model's
@@ -25,9 +25,6 @@ uv run bugcrop-train testset select --earlier runs/pilot/pilot/images.jsonl
 # 2. Download them in order until each part is full; the rest stay as ordered reserves.
 #    Copies of earlier images are rejected.
 uv run bugcrop-train testset fetch --earlier-images runs/pilot/pilot/images
-
-# 3. Draw contact sheets to look the images over.
-uv run bugcrop-train testset sheets
 ```
 
 Images and caches go to `runs/test-v1/` (not versioned). Sources are queried live, so
