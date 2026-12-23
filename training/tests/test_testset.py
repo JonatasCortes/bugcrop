@@ -112,6 +112,15 @@ def test_select_hides_earlier_and_taken_groups(tmp_path: Path) -> None:
     assert seen == [frozenset({"g:old"}), frozenset({"g:old", "g:same"})]
 
 
+def test_a_filling_part_draws_a_second_pool(tmp_path: Path) -> None:
+    parts = (
+        testset.Part("field", "a", 2, lambda n, _rng, _ex: _candidates("a", n)),
+        testset.Part("field", "more a", 0, lambda n, _rng, _ex: _candidates("b", n), fills="a"),
+    )
+    rows = testset.select(tmp_path, frozenset(), 7, parts)
+    assert [r["part"] for r in rows] == ["a"] * 6 + ["more a"] * 6
+
+
 def test_earlier_groups(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fetched: list[list[str]] = []
 
@@ -211,6 +220,33 @@ def test_fetch_applies_the_reviewers_replacements(
     payloads = {f"https://x/field/{i}": distinct_jpeg(30 + i) for i in range(3)}
     result = testset.fetch(out, tmp_path / "work", [], payloads.__getitem__)
     assert [r["status"] for r in result] == ["rejected: rule 3: a herbarium sheet", "test", "test"]
+
+
+def test_fetch_takes_a_filling_part_as_reserves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def parts() -> tuple[testset.Part, ...]:
+        def none(_n: int, _rng: random.Random, _ex: frozenset[str]) -> list[Candidate]:
+            return []
+
+        return (
+            testset.Part("field", "field", 2, none),
+            testset.Part("field", "more field", 0, none, fills="field"),
+        )
+
+    monkeypatch.setattr(testset, "parts", parts)
+    out = tmp_path / "data"
+    rows = [{"part": "field", "rank": 0, **_candidates("field", 1)[0].__dict__}]
+    rows += [
+        {"part": "more field", "rank": i, **c.__dict__}
+        for i, c in enumerate(_candidates("more", 3))
+    ]
+    _write_candidates(out, rows)
+    (out / "replaced.json").write_text(json.dumps({"replaced": {"more-0": "rule 4: dense"}}))
+    payloads = {"https://x/field/0": distinct_jpeg(40)}
+    payloads |= {f"https://x/more/{i}": distinct_jpeg(41 + i) for i in range(3)}
+    result = testset.fetch(out, tmp_path / "work", [], payloads.__getitem__)
+    assert [r["status"] for r in result] == ["test", "rejected: rule 4: dense", "test", "reserve"]
 
 
 def test_fetch_rejects_copies_of_earlier_images(

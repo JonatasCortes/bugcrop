@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageStat
 
 from _helpers import distinct_jpeg, jpeg
 from bugcrop_train import images
@@ -45,6 +45,19 @@ def test_check_rotates_by_exif() -> None:
 def test_check_rejects(data: bytes, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         images.check(data)
+
+
+def test_check_keeps_the_first_picture_of_an_mpo() -> None:
+    buffer = io.BytesIO()
+    first, second = Image.new("RGB", (400, 320), "red"), Image.new("RGB", (400, 320), "blue")
+    first.save(buffer, "MPO", save_all=True, append_images=[second])
+    checked = images.check(buffer.getvalue())
+    assert checked.extension == ".jpg"
+    with Image.open(io.BytesIO(checked.data)) as stored:
+        assert stored.format == "JPEG"
+        red, _, blue = ImageStat.Stat(stored.convert("RGB")).mean
+        assert red > 200
+        assert blue < 50
 
 
 def test_check_rejects_other_formats() -> None:

@@ -65,10 +65,17 @@ RESERVED = (AMI_TRAPS, YELLOW_GLUE, PITFALL)  # whole datasets that never enter 
 
 @dataclass(frozen=True)
 class Part:
+    """A slice of the test set: ``quota`` images of one domain drawn by ``find``.
+
+    A part that ``fills`` another has no quota of its own: its candidates are further
+    reserves of that part, used in order once the part's own candidates run out.
+    """
+
     domain: str
     name: str
     quota: int
     find: Finder
+    fills: str = ""
 
 
 def parts() -> tuple[Part, ...]:
@@ -84,9 +91,9 @@ def parts() -> tuple[Part, ...]:
     def gbif(domain: str, **kw: Any) -> Finder:
         return lambda n, rng, ex: sources.gbif(domain, n, rng, exclude=ex, **kw)
 
-    def commons(domain: str, *categories: str, per_group: int) -> Finder:
+    def commons(domain: str, *categories: str, per_group: int, depth: int = 2) -> Finder:
         return lambda n, rng, ex: sources.commons(
-            domain, n, rng, categories, exclude=ex, per_group=per_group
+            domain, n, rng, categories, exclude=ex, per_group=per_group, depth=depth
         )
 
     def archive(domain: str, source: Archive, scan: int) -> Finder:
@@ -106,6 +113,21 @@ def parts() -> tuple[Part, ...]:
                 "Riker mount",
                 per_group=3,
             ),
+        ),
+        Part(
+            "drawer",
+            "more drawers",
+            0,
+            commons(
+                "drawer",
+                "Lepidoptera collections",
+                "Coleoptera collections",
+                "Hemiptera collections",
+                "Insect collections in Japan",
+                per_group=3,
+                depth=0,
+            ),
+            fills="drawers",
         ),
         Part("field", "iNaturalist", 50, gbif("field", taxa=("Insecta", "Arachnida"), **observer)),
         Part("trap", "AMI light traps", 18, archive("trap", AMI_TRAPS, scan=200)),
@@ -209,6 +231,8 @@ def select(
 ) -> list[dict[str, Any]]:
     """Draw ``POOL`` times the quota of candidates per part; write them and the held-out groups.
 
+    A part that fills another draws as many candidates as that part.
+
     Writes ``candidates.jsonl`` (in the order ``fetch`` uses them) and ``holdout.json``: the
     groups of every candidate, reserves included, which training must never use. The list
     is written after each part, and parts already in it are kept, so an interrupted run
@@ -219,14 +243,14 @@ def select(
     taken = set(earlier) | {r["group"] for r in done if not r["group"].startswith("zenodo:")}
     out.mkdir(parents=True, exist_ok=True)
     all_parts = list(chosen or parts())
+    quotas = {p.name: p.quota for p in all_parts}
     for part in all_parts:
         if any(r["part"] == part.name for r in done):
             continue
         rng = random.Random(f"{seed}:{part.domain}:{part.name}")
-        found = part.find(POOL * part.quota, rng, frozenset(taken))
-        print(
-            f"{part.domain:9} {part.name:22} {len(found):4} candidates for {part.quota}", flush=True
-        )
+        quota = quotas[part.fills] if part.fills else part.quota
+        found = part.find(POOL * quota, rng, frozenset(taken))
+        print(f"{part.domain:9} {part.name:22} {len(found):4} candidates for {quota}", flush=True)
         done += [{"part": part.name, "rank": i, **asdict(c)} for i, c in enumerate(found)]
         taken.update(c.group for c in found if not c.group.startswith("zenodo:"))
         write_jsonl(path, done)
@@ -300,7 +324,8 @@ def fetch(
     command again (after an interruption, or with new rules) downloads nothing twice.
     """
     get = download or Downloader()
-    quotas = {p.name: p.quota for p in parts()}
+    quotas = {p.name: p.quota for p in parts() if not p.fills}
+    target = {p.name: p.fills or p.name for p in parts()}
     rows = read_jsonl(out / "candidates.jsonl")
     replaced = replacements(out)
     accepted: dict[str, int] = {}
@@ -311,7 +336,7 @@ def fetch(
     result: list[dict[str, Any]] = []
     for row in rows:
         row = {k: v for k, v in row.items() if k in CANDIDATE_KEYS}
-        part = str(row["part"])
+        part = target.get(str(row["part"]), str(row["part"]))
         if accepted.get(part, 0) >= quotas.get(part, 0):
             result.append({**row, "status": "reserve"})
             continue

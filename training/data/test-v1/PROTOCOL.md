@@ -20,7 +20,7 @@ and its author, and its SHA-256 identifies the exact file that was annotated.
 | Domain | Images | Sources |
 |---|---|---|
 | Pinned specimens | 45 | Museum insect specimens on GBIF, at most one image per museum dataset |
-| Drawers and bulk samples | 35 | Wikimedia Commons "Insect collection cases", "Insect collection drawers", "Beetle collections" and "Riker mount", at most three per author |
+| Drawers and bulk samples | 35 | Wikimedia Commons "Insect collection cases", "Insect collection drawers", "Beetle collections" and "Riker mount"; once those ran out, "Lepidoptera collections", "Coleoptera collections", "Hemiptera collections" and "Insect collections in Japan". At most three per author |
 | Field | 50 | iNaturalist insects and arachnids, at most one per observer |
 | Traps | 40 | AMI-Traps light-trap camera images (18), PestNu yellow glue traps (10), UBC pitfall traps (12) |
 | Lab | 40 | iBOL specimen photos, at most one per photo series (plate or project) |
@@ -42,16 +42,20 @@ Commons and Zenodo, are used.
 - **Datasets reserved for testing.** AMI-Traps, the PestNu yellow glue traps and the UBC
   pitfall traps are used only here, so the trap scores measure traps no model has seen.
 - **Copies.** An image that is the same photo as an earlier one (a bugcrop development
-  image or a test image already taken), resized or recompressed, is rejected. Two images
+  image or a test image already taken), resized, recompressed or edited (cut out,
+  captioned), is rejected. Two images
   count as the same photo when their difference hashes are within 6 of 64 bits, their
   width/height ratios within 2 %, and their 64 x 64 grey thumbnails differ by at most 2 (of
   255) per pixel on average. The last test matters on nearly uniform pictures (a white
   sheet, a yellow card), where difference hashes are noise: on the rejections of a first,
   hash-only run, copies differed by at most 0.8 and different photos by at least 4.6.
+  Edited copies escape these tests and are rejected by the reviewer under rule 2.
 - **Density cap.** In sources that count their organisms with human annotations (the three
   trap datasets), only images with at most 30 organisms are drawn, which keeps hand
-  annotation feasible. Dense traps are therefore under-represented; this is a stated
-  limitation.
+  annotation feasible. Other sources are capped by the reviewer (rule 4 below): at 30
+  organisms, except drawers and cases, capped at 60 because a drawer of 30 is a sparse
+  one and their specimens are separate and quick to annotate. Dense traps and drawers are
+  therefore under-represented; this is a stated limitation.
 
 ## Replacing an image
 
@@ -64,10 +68,13 @@ A test image is replaced by the next reserve of the same part only when:
    damaged them), a single specimen among drawers, a painting or landscape among traps.
    Images that belong to the setting stay even without an organism: label photos, empty
    trays and slides of an insect collection, empty traps;
-4. it shows more than 30 target organisms (for sources without counts).
+4. it shows more than 30 target organisms, or more than 60 for drawers and cases (sources
+   without counts; counted by eye, every organism in the picture, other drawers included).
 
 An image is **never** replaced because it is hard, ambiguous or because a model fails on
 it. Every replacement is recorded in `replaced.json` and `images.jsonl` with its reason.
+When a part's reserves run out, further reserves come from a second draw from related
+sources, listed in the composition table and used in their drawn order.
 
 ## What to annotate
 

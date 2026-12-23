@@ -86,7 +86,8 @@ def check(data: bytes) -> Checked:
     """Decode ``data`` and return what to store, or raise ValueError if it is unusable.
 
     Photos with an EXIF rotation are stored already rotated, so that every tool (annotation
-    software, bugcrop, evaluation) sees the same pixels in the same orientation.
+    software, bugcrop, evaluation) sees the same pixels in the same orientation. Camera
+    multi-picture files (MPO) are stored as a plain JPEG of their first picture.
     """
     try:
         with Image.open(io.BytesIO(data)) as opened:
@@ -96,15 +97,15 @@ def check(data: bytes) -> Checked:
             rotated = ImageOps.exif_transpose(opened)
     except (OSError, Image.DecompressionBombError, SyntaxError) as error:
         raise ValueError(f"not a readable image ({type(error).__name__})") from error
-    if kind not in ("JPEG", "PNG"):
+    if kind not in ("JPEG", "MPO", "PNG"):
         raise ValueError(f"unexpected format {kind}")
     width, height = rotated.size
     if min(width, height) < MIN_SIDE:
         raise ValueError(f"too small: {width}x{height}")
-    extension = ".jpg" if kind == "JPEG" else ".png"
-    if orientation in range(2, 9):
+    extension = ".png" if kind == "PNG" else ".jpg"
+    if orientation in range(2, 9) or kind == "MPO":  # MPO: keep the first picture only
         buffer = io.BytesIO()
-        if kind == "JPEG":
+        if kind != "PNG":
             rotated.convert("RGB").save(buffer, "JPEG", quality=95)
         else:
             rotated.save(buffer, "PNG")
