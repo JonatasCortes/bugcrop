@@ -30,3 +30,30 @@ uv run bugcrop-train testset fetch --earlier-images runs/pilot/pilot/images
 Images and caches go to `runs/test-v1/` (not versioned). Sources are queried live, so
 running step 1 again draws different images: the committed lists, not the command, define
 the test set.
+
+## Benchmark against flatbug
+
+[flatbug](https://github.com/darsa-group/flat-bug) (Svenning et al. 2026, *Methods in
+Ecology and Evolution*, [doi:10.1111/2041-210x.70249](https://doi.org/10.1111/2041-210x.70249))
+finds and outlines arthropods with YOLOv8 models of four sizes. Its authors annotated 23
+public datasets by hand ([doi:10.5281/zenodo.14761447](https://doi.org/10.5281/zenodo.14761447),
+CC BY 4.0) and kept a fixed validation split of 978 images that their published models never
+trained on. bugcrop is measured on those images, scored the way the flatbug paper scores its
+own models (see the docstring of `bugcrop_train/benchmark.py`). None of the 23 datasets is
+used to train bugcrop.
+
+```bash
+uv run bugcrop-train flatbug fetch          # images and annotations (1.3 GB)
+uv run bugcrop-train flatbug copies --manifest runs/pilot/pilot/images.jsonl
+uv run bugcrop-train flatbug predict --model nano
+
+# flatbug runs in an environment of its own (PyTorch, Ultralytics), never a dependency here.
+# Weights: https://anon.erda.au.dk/share_redirect/Bb0CR1FHG6/models/flat_bug_{N,S,M,L}.pt
+uv run training/scripts/flatbug_predict.py runs/flatbug/val flat_bug_N.pt --device mps:0
+
+uv run bugcrop-train flatbug score --exclude runs/flatbug/val/copies.json
+```
+
+`copies` lists the benchmark images that are also among a model's training images (the
+same photo, resized or recompressed), and `score --exclude` leaves them out. Everything goes
+to `runs/flatbug/val/`; the report is `report.md`, the numbers `metrics.json`.
