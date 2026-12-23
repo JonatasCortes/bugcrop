@@ -187,9 +187,14 @@ def predict(work: Path, model_name: str, device: str = "auto") -> Path:
     Every candidate the library gives is kept (scores down to 0.1) for the AP; F1 is taken
     at the library's default threshold. The time is the whole pipeline (reading, finding,
     refining) on this machine.
+
+    Some benchmark images are scans of over 100 megapixels, which Pillow refuses by default
+    as a guard against decompression bombs; the benchmark's images are trusted, so the
+    guard is lifted here.
     """
     import bugcrop  # only this step needs the library and its model
 
+    Image.MAX_IMAGE_PIXELS = None
     references = read_truth(work / "truth.json")
     model = bugcrop.load(model_name, device=device)
     out = work / "predictions" / f"bugcrop-{model_name}.jsonl"

@@ -54,6 +54,12 @@ uv run training/scripts/flatbug_predict.py runs/flatbug/val flat_bug_N.pt --devi
 uv run bugcrop-train flatbug score --exclude runs/flatbug/val/copies.json
 ```
 
+Running every model takes hours and over 16 GB of RAM on the largest scans (over 100
+megapixels), so the full run happens on Kaggle: `kaggle/flatbug/` runs the steps above on a
+T4 GPU, then times every model on the same CPU, and writes the predictions to its output.
+Push it with `KAGGLE_USERNAME` in `kernel-metadata.json` replaced by your user name, fetch
+the output into `runs/flatbug/val/` (`predictions/`) and score it there.
+
 `copies` lists the benchmark images that are also among a model's training images (the
 same photo, resized or recompressed), and `score --exclude` leaves them out. Everything goes
 to `runs/flatbug/val/`; the report is `report.md`, the numbers `metrics.json`.
