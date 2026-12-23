@@ -8,6 +8,11 @@ are versioned separately; every release notes which model it uses.
 
 ## [Unreleased]
 
+### Added
+
+- The Zenodo DOI (10.5281/zenodo.25455726) in the README, the documentation and
+  `CITATION.cff`.
+
 ## [0.2.0] - 2026-12-20
 
 A new interface that separates getting the model, finding organisms, choosing them and

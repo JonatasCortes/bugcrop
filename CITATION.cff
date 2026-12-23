@@ -9,6 +9,11 @@ authors:
     email: joncortes.on@gmail.com
 version: 0.2.0
 date-released: "2026-12-20"
+doi: 10.5281/zenodo.25455726
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25455726
+    description: "Concept DOI: every version of bugcrop; resolves to the latest one."
 repository-code: "https://github.com/JonatasCortes/bugcrop"
 url: "https://jonatascortes.github.io/bugcrop/"
 license: Apache-2.0

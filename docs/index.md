@@ -63,5 +63,10 @@ model weights, so the two together say exactly what produced your crops. The met
 in [CITATION.cff](https://github.com/JonatasCortes/bugcrop/blob/main/CITATION.cff); GitHub's
 "Cite this repository" button turns them into APA or BibTeX.
 
+Every release is archived on Zenodo under the DOI
+[10.5281/zenodo.25455726](https://doi.org/10.5281/zenodo.25455726), which covers all
+versions. The Zenodo page also gives each version its own DOI: cite that one to name the
+exact version you used.
+
 Example photos: public domain (CC0), by BSW; A.R. Morphew and by kristinpiston, via
 [GBIF](https://www.gbif.org/).
