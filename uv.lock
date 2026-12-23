@@ -10,6 +10,12 @@ resolution-markers = [
     "python_full_version < '3.11.5'",
 ]
 
+[manifest]
+members = [
+    "bugcrop",
+    "bugcrop-train",
+]
+
 [[package]]
 name = "argcomplete"
 version = "3.9.1"
@@ -131,6 +137,9 @@ test = [
     { name = "pytest" },
     { name = "pytest-cov" },
 ]
+training = [
+    { name = "bugcrop-train" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -168,6 +177,18 @@ test = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
 ]
+training = [{ name = "bugcrop-train", editable = "training" }]
+
+[[package]]
+name = "bugcrop-train"
+version = "0.0.0"
+source = { editable = "training" }
+dependencies = [
+    { name = "pillow" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pillow", specifier = ">=11.0" }]
 
 [[package]]
 name = "cfgv"
