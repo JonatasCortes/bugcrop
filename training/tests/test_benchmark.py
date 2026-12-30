@@ -41,7 +41,7 @@ def _coco(
 
 def _run(path: Path, name: str, threshold: float, rows: dict[str, list[dict[str, Any]]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    lines = [{"model": name, "threshold": threshold, "device": "cpu"}]
+    lines = [{"name": name, "model": "nano", "threshold": threshold, "device": "cpu"}]
     lines += [{"file": f, "seconds": 1.0, "instances": i} for f, i in rows.items()]
     path.write_text("".join(json.dumps(line) + "\n" for line in lines))
 

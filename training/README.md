@@ -31,6 +31,28 @@ Images and caches go to `runs/test-v1/` (not versioned). Sources are queried liv
 running step 1 again draws different images: the committed lists, not the command, define
 the test set.
 
+## Development set
+
+Every change to the library or a model is checked on the development set: public photos
+in seven scenarios (pinned, drawer, field, trap, lab, other, and negative photos with no
+organism), whose masks SAM 3 drew at full resolution and the maintainer reviewed. The
+masks are tight, following legs and antennae. The scores are mask AP and AP50, recall,
+precision, boundary IoU (how faithful the outline is), false positives per photo and
+seconds per photo, per scenario (see the docstring of `bugcrop_train/devset.py`).
+
+```bash
+uv run bugcrop-train dev predict --model nano --name "nano main"
+uv run bugcrop-train dev score              # report.md and metrics.json in runs/dev/
+```
+
+`predict` reads the photos from `runs/pilot/pilot/images/` and `score` the reviewed masks
+from `runs/pilot/pilot/labels/reference.jsonl`. Every predictions file in
+`runs/dev/predictions/` becomes a column of the report, so versions of the library or of
+a model are compared side by side. To time them on the same machine, `kaggle/dev/` runs
+`predict` on a Kaggle CPU for each version listed in `VERSIONS` (branches or tags), with
+the photos from the `bugcrop-pilot-reference` dataset; fetch its output into `runs/dev/`
+and score it there.
+
 ## Finding organisms on flatbug's validation split
 
 The authors of [flatbug](https://github.com/darsa-group/flat-bug) (Svenning et al. 2026,

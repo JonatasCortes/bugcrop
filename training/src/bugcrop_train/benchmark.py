@@ -27,18 +27,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import time
 import urllib.parse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from PIL import Image
 
-from bugcrop_train import images, masks, net
-from bugcrop_train.masks import Instance
+from bugcrop_train import images, masks, net, predictions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -46,7 +44,8 @@ if TYPE_CHECKING:
 
     from numpy.typing import NDArray
 
-    import bugcrop
+    from bugcrop_train.masks import Instance
+    from bugcrop_train.predictions import Run
 
 REPOSITORY = "https://anon.erda.au.dk/share_redirect/Bb0CR1FHG6/"
 TRUTH = "fb_yolo/insects/labels/val/instances_default.json"
@@ -56,7 +55,6 @@ MAX_BYTES = 200 * 2**20
 
 MIN_SIDE = 32.0  # px, square root of the area
 MATCH_IOU = 0.2  # flatbug's matching threshold (strictly above)
-THRESHOLD = 0.5  # the library's default in Candidates.filter
 
 
 def source_of(file_name: str) -> str:
@@ -134,74 +132,14 @@ def fetch(work: Path, download: Callable[[str], bytes] | None = None, workers: i
 
 
 # --------------------------------------------------------------------------- #
-# Predictions files: a header line, then one line per image.
-
-
-@dataclass
-class Run:
-    name: str
-    threshold: float  # detections below it do not count
-    device: str
-    seconds: dict[str, float] = field(default_factory=dict[str, float])
-    found: dict[str, list[Instance]] = field(default_factory=dict[str, list[Instance]])
-
-
-def read_run(path: Path, references: Sequence[Reference]) -> Run:
-    files = {r.file for r in references}
-    with path.open() as lines:
-        header = json.loads(next(lines))
-        run = Run(header["model"], float(header["threshold"]), header["device"])
-        for line in lines:
-            row = json.loads(line)
-            if row["file"] not in files:  # an image left out of the benchmark
-                continue
-            run.found[row["file"]] = [masks.from_json(i) for i in row["instances"]]
-            run.seconds[row["file"]] = float(row["seconds"])
-    return run
-
-
-def _box(b: bugcrop.BBox) -> masks.Box:
-    return (b.x0, b.y0, b.x1, b.y1)
+# Predict
 
 
 def predict(work: Path, model_name: str, device: str = "auto") -> Path:
-    """Run a bugcrop model on every image, as the library does by default; resumable.
-
-    The organisms kept are those of ``Candidates.filter`` at its default threshold, and the
-    time is the whole pipeline (reading, finding, refining) on this machine.
-
-    Some benchmark images are scans of over 100 megapixels, which Pillow refuses by default
-    as a guard against decompression bombs; the benchmark's images are trusted, so the
-    guard is lifted here.
-    """
-    import bugcrop  # only this step needs the library and its model
-
-    Image.MAX_IMAGE_PIXELS = None
-    references = read_truth(work / "truth.json")
-    model = bugcrop.load(model_name, device=device)
+    """Run a bugcrop model on every image, as the library does by default; resumable."""
+    files = [work / "images" / r.file for r in read_truth(work / "truth.json")]
     out = work / "predictions" / f"bugcrop-{model_name}.jsonl"
-    done: set[str] = set()
-    if out.exists():
-        done = {json.loads(line)["file"] for line in out.read_text().splitlines()[1:]}
-    else:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        header = {"model": f"bugcrop {model_name}", "threshold": THRESHOLD}
-        device = "cpu" if model.device is bugcrop.Device.AUTO else model.device.value
-        out.write_text(json.dumps({**header, "device": device}) + "\n")
-    with out.open("a") as file:
-        for n, reference in enumerate(references, 1):
-            if reference.file in done:
-                continue
-            start = time.perf_counter()
-            photo = model.detect(work / "images" / reference.file)
-            kept = photo.candidates.filter(THRESHOLD)
-            seconds = time.perf_counter() - start
-            found = [masks.to_json(Instance(_box(o.bbox), o.mask, o.score)) for o in kept]
-            row = {"file": reference.file, "seconds": round(seconds, 3), "instances": found}
-            file.write(json.dumps(row) + "\n")
-            file.flush()
-            print(f"[predict] {n}/{len(references)} {reference.file} {seconds:.1f}s", flush=True)
-    return out
+    return predictions.predict(files, out, model_name, device)
 
 
 # --------------------------------------------------------------------------- #
@@ -380,7 +318,8 @@ def score(work: Path, excluded: Iterable[str] = ()) -> str:
     """Score every predictions file in ``work/predictions`` and write ``work/report.md``."""
     skip = set(excluded)
     references = [r for r in read_truth(work / "truth.json") if r.file not in skip]
-    runs = [read_run(p, references) for p in sorted((work / "predictions").glob("*.jsonl"))]
+    files = {r.file for r in references}
+    runs = [predictions.read(p, files) for p in sorted((work / "predictions").glob("*.jsonl"))]
     tables = [summary(tally(run, references)) for run in runs]
     text = report(runs, tables, len(skip))
     (work / "report.md").write_text(text)
