@@ -103,6 +103,23 @@ def test_refinement_sharpens_a_small_organism(detector: Detector) -> None:
     assert mask_iou(refined, truth) > 0.9
 
 
+def test_a_large_organism_is_not_searched_again(detector: Detector) -> None:
+    passes: list[int] = []
+
+    def counting(x: NDArray[np.float32]) -> list[NDArray[np.float32]]:
+        passes.append(1)
+        return blob_model(x)
+
+    counted = Detector(counting, replace(model_info("nano"), tile=200))
+    image = scene((240, 200), (30, 15, 170))
+    found = counted.detect(image, 0.5)
+    assert len(found) == 1
+    assert len(passes) == 1  # the window would be the whole image: no second pass
+    first = detector.single(image, 0.5)[0]
+    assert found[0].box == first.box
+    assert np.array_equal(found[0].alpha, first.alpha)
+
+
 def test_organisms_touching_the_edge_are_kept(detector: Detector) -> None:
     assert len(detector.detect(scene((300, 300), (0, 100, 50)), 0.5)) == 1
 

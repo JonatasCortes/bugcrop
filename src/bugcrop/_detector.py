@@ -13,7 +13,8 @@ since the organism continues in the next tile, where it is whole. Duplicates are
   fills more of the model's input, so legs and antennae come out sharper. The window is
   never under half the input (enlarged further, a small organism looks like nothing the
   model was trained on), the new mask must agree with the old one (IoU >= 0.5), and it may
-  only grow near the old one, so a neighbor is never absorbed.
+  only grow near the old one, so a neighbor is never absorbed. A large organism, whose
+  window would be the whole image, is kept as it is: that pass would repeat the first one.
 * **Clean up**: duplicates and parts of an organism found separately are dropped, every
   pixel goes to the most confident organism covering it, and specks are dropped. Organisms
   touching the image edge are kept: a photo of a single specimen may well touch it.
@@ -310,7 +311,10 @@ class Detector:
         return _sigmoid(out)
 
     def _refined(self, image: Image.Image, d: Detection) -> Detection:
-        """``d`` segmented again in a window around it, or ``d`` if that does not agree."""
+        """``d`` segmented again in a window around it, or ``d`` if that does not agree.
+
+        ``d`` comes back unchanged when the window would be the whole image.
+        """
         width, height = image.size
         x0, y0, x1, y1 = d.box
         side = max(self.side // 2, round(1.5 * max(d.box.width, d.box.height)))
@@ -318,6 +322,8 @@ class Detector:
         wx0 = max(0, min(width - side, round(cx - side / 2))) if side < width else 0
         wy0 = max(0, min(height - side, round(cy - side / 2))) if side < height else 0
         window = BBox(wx0, wy0, min(width, wx0 + side), min(height, wy0 + side))
+        if window == BBox(0, 0, width, height):
+            return d
         target = d.shifted(-wx0, -wy0)
         candidates = self.single(image.crop(window), REFINE_CANDIDATES)
         best = max(candidates, key=lambda c: mask_iou(c, target), default=None)

@@ -13,6 +13,12 @@ are versioned separately; every release notes which model it uses.
 - The Zenodo DOI (10.5281/zenodo.25455726) in the README, the documentation and
   `CITATION.cff`.
 
+### Changed
+
+- `Candidates.filter` is faster on photos where an organism is large, such as a single
+  specimen: it no longer searches that organism again in a window that would be the whole
+  photo, a pass that repeated the first one. The results are the same.
+
 ## [0.2.0] - 2026-12-20
 
 A new interface that separates getting the model, finding organisms, choosing them and
