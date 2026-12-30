@@ -6,8 +6,11 @@ probability per pixel, upsampled only inside the box. Images with a side above 1
 are also searched in overlapping tiles at full resolution, where small organisms (drawers,
 trays, traps) are large enough to see; detections touching a tile's inner edge are dropped,
 since the organism continues in the next tile, where it is whole. Duplicates are dropped.
+Tiles are skipped when the first pass sees only large organisms, as in a photo of one
+specimen, unless one of them fills nearly the whole image: there, several large organisms
+side by side may have been seen as one, and the tiles tell them apart.
 
-**Selection** (`Detector.select`), for the candidates someone keeps:
+**Selection** (`Detector.refine`), for the candidates someone keeps:
 
 * **Window refinement**: each organism is segmented again in a window around it, where it
   fills more of the model's input, so legs and antennae come out sharper. The window is
@@ -53,6 +56,9 @@ MIN_AREA = 16  # pixels; smaller masks are specks
 EDGE = 2  # pixels from a tile's edge that count as touching it
 TILE_ABOVE = 1.5  # tiles start when a side exceeds this many tiles
 TILE_OVERLAP = 0.25
+SURE = 0.5  # first-pass organisms this confident decide whether tiles are needed
+LARGE = 0.3  # share of the image's longer side from which an organism needs no tiles
+MERGED = 0.8  # share from which it may be several organisms seen as one
 DUPLICATE_IOU = 0.5
 PART_OF = 0.9  # share of a mask inside a more confident one that makes it a part of it
 REFINE_CANDIDATES = 0.05  # in the window, the refined mask may come from a weak query
@@ -201,6 +207,20 @@ def tiles(width: int, height: int, size: int) -> list[BBox]:
     ]
 
 
+def needs_tiles(found: list[Detection], width: int, height: int) -> bool:
+    """Whether tiles may find what the first pass over the whole image, ``found``, missed.
+
+    They may not when every confident organism is large and none fills nearly the image.
+    """
+    side = max(width, height)
+    sure = [
+        max(d.box.width, d.box.height) / side
+        for d in found
+        if d.score >= SURE and d.area >= MIN_AREA
+    ]
+    return not sure or min(sure) < LARGE or max(sure) >= MERGED
+
+
 def touches_inner_edge(d: Detection, window: BBox, width: int, height: int) -> bool:
     """Whether ``d`` touches an edge of ``window`` that is not an edge of the image."""
     x0, y0, x1, y1 = d.box
@@ -245,7 +265,7 @@ class Detector:
         """Everything in ``image`` (RGB) that may be an organism, best first, unrefined."""
         width, height = image.size
         found = self.single(image, FLOOR)
-        if max(width, height) > TILE_ABOVE * self.tile:
+        if max(width, height) > TILE_ABOVE * self.tile and needs_tiles(found, width, height):
             for window in tiles(width, height, self.tile):
                 for d in self.single(image.crop(window), FLOOR):
                     shifted = d.shifted(window.x0, window.y0)

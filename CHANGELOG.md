@@ -18,6 +18,10 @@ are versioned separately; every release notes which model it uses.
 - `Candidates.filter` is faster on photos where an organism is large, such as a single
   specimen: it no longer searches that organism again in a window that would be the whole
   photo, a pass that repeated the first one. The results are the same.
+- `Model.detect` is faster on large photos that show only large organisms, such as a
+  single specimen: it no longer searches them in tiles, which are there for small
+  organisms. Mask AP on the 233 reference photos is unchanged (78.2 to 78.3), and so is
+  how many organisms are found on flatbug's validation images.
 
 ## [0.2.0] - 2026-12-20
 
