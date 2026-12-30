@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> None:
     fetch.add_argument("--work", type=Path, default=WORK)
 
     flatbug = commands.add_parser(
-        "flatbug", help="benchmark against flatbug on its validation split"
+        "flatbug", help="how well a model finds organisms on flatbug's validation split"
     ).add_subparsers(dest="step", required=True)
     for name, text in (
         ("fetch", "download the images and annotations"),

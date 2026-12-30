@@ -66,9 +66,9 @@ def test_ious() -> None:
     assert masks.mask_iou(a, b) == pytest.approx(50 / 150)
     assert masks.mask_iou(a, _square(50, 50, 10)) == 0.0
     assert masks.box_iou(a.box, b.box) == pytest.approx(50 / 150)
-    matrix = masks.iou_matrix([a, b], [a], boxes=True)
-    assert matrix.shape == (2, 1)
-    assert matrix[0, 0] == 1.0
+    matrix = masks.iou_matrix([a, b, _square(50, 50, 10)], [a])
+    assert matrix.shape == (3, 1)
+    assert matrix[:, 0] == pytest.approx([1.0, 50 / 150, 0.0])
 
 
 def test_side_is_the_square_root_of_the_area() -> None:

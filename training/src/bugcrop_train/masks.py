@@ -5,8 +5,8 @@ mask is kept only inside its box and costs memory proportional to the organism. 
 ``(x0, y0, x1, y1)`` integer pixels with exclusive ``x1``/``y1``.
 
 Masks travel in files as run lengths over the box, row by row, starting with a run of
-background (which may be empty); polygons are drawn into masks with the same rule for the
-reference and for every model, so no model is favored by how its outline is stored.
+background (which may be empty); reference polygons are drawn into masks of the same
+kind.
 """
 
 from __future__ import annotations
@@ -54,9 +54,7 @@ def trimmed(mask: Mask, x0: int, y0: int, score: float = 1.0) -> Instance | None
     return Instance(box, mask[top:bottom, left:right].copy(), score)
 
 
-def from_polygons(
-    polygons: Sequence[Sequence[float]], width: int, height: int, score: float = 1.0
-) -> Instance | None:
+def from_polygons(polygons: Sequence[Sequence[float]], width: int, height: int) -> Instance | None:
     """Draw COCO polygons (flat ``x, y, x, y...`` lists) into an instance of the image.
 
     Parts outside the image are cut off; None if nothing is left.
@@ -75,7 +73,7 @@ def from_polygons(
     draw = ImageDraw.Draw(canvas)
     for shape in shapes:
         draw.polygon([(float(x) - x0, float(y) - y0) for x, y in shape], fill=1, outline=1)
-    return trimmed(np.asarray(canvas, dtype=bool), x0, y0, score)
+    return trimmed(np.asarray(canvas, dtype=bool), x0, y0)
 
 
 def encode(mask: Mask) -> list[int]:
@@ -133,15 +131,11 @@ def mask_iou(a: Instance, b: Instance) -> float:
     return inter / (a.area + b.area - inter)
 
 
-def iou_matrix(
-    predictions: Sequence[Instance], truth: Sequence[Instance], *, boxes: bool = False
-) -> NDArray[np.float64]:
-    """IoU of every prediction (rows) with every reference instance (columns)."""
+def iou_matrix(predictions: Sequence[Instance], truth: Sequence[Instance]) -> NDArray[np.float64]:
+    """Mask IoU of every prediction (rows) with every reference instance (columns)."""
     matrix = np.zeros((len(predictions), len(truth)))
     for i, p in enumerate(predictions):
         for j, t in enumerate(truth):
-            if boxes:
-                matrix[i, j] = box_iou(p.box, t.box)
-            elif box_iou(p.box, t.box) > 0:
+            if box_iou(p.box, t.box) > 0:
                 matrix[i, j] = mask_iou(p, t)
     return matrix

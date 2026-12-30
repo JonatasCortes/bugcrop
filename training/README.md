@@ -31,34 +31,29 @@ Images and caches go to `runs/test-v1/` (not versioned). Sources are queried liv
 running step 1 again draws different images: the committed lists, not the command, define
 the test set.
 
-## Benchmark against flatbug
+## Finding organisms on flatbug's validation split
 
-[flatbug](https://github.com/darsa-group/flat-bug) (Svenning et al. 2026, *Methods in
-Ecology and Evolution*, [doi:10.1111/2041-210x.70249](https://doi.org/10.1111/2041-210x.70249))
-finds and outlines arthropods with YOLOv8 models of four sizes. Its authors annotated 23
-public datasets by hand ([doi:10.5281/zenodo.14761447](https://doi.org/10.5281/zenodo.14761447),
-CC BY 4.0) and kept a fixed validation split of 978 images that their published models never
-trained on. bugcrop is measured on those images, scored the way the flatbug paper scores its
-own models (see the docstring of `bugcrop_train/benchmark.py`). None of the 23 datasets is
-used to train bugcrop.
+The authors of [flatbug](https://github.com/darsa-group/flat-bug) (Svenning et al. 2026,
+*Methods in Ecology and Evolution*, [doi:10.1111/2041-210x.70249](https://doi.org/10.1111/2041-210x.70249))
+annotated 23 public datasets by hand ([doi:10.5281/zenodo.14761447](https://doi.org/10.5281/zenodo.14761447),
+CC BY 4.0) and kept a fixed validation split of 978 images: sticky cards, light traps,
+scanners, field and lab photos. Those images measure whether a bugcrop model *finds* each
+organism (F1, precision and recall per source). Their outlines are drawn loosely around
+the legs, so how closely masks agree with them is not measured (see the docstring of
+`bugcrop_train/benchmark.py`). The validation split is never used for training.
 
 ```bash
 uv run bugcrop-train flatbug fetch          # images and annotations (1.3 GB)
 uv run bugcrop-train flatbug copies --manifest runs/pilot/pilot/images.jsonl
 uv run bugcrop-train flatbug predict --model nano
-
-# flatbug runs in an environment of its own (PyTorch, Ultralytics), never a dependency here.
-# Weights: https://anon.erda.au.dk/share_redirect/Bb0CR1FHG6/models/flat_bug_{N,S,M,L}.pt
-uv run training/scripts/flatbug_predict.py runs/flatbug/val flat_bug_N.pt --device mps:0
-
 uv run bugcrop-train flatbug score --exclude runs/flatbug/val/copies.json
 ```
 
-Running every model takes hours and over 16 GB of RAM on the largest scans (over 100
-megapixels), so the full run happens on Kaggle: `kaggle/flatbug/` runs the steps above on a
-T4 GPU, then times every model on the same CPU, and writes the predictions to its output.
-Push it with `KAGGLE_USERNAME` in `kernel-metadata.json` replaced by your user name, fetch
-the output into `runs/flatbug/val/` (`predictions/`) and score it there.
+The largest images are scans of over 100 megapixels, which need more memory than a laptop
+has, so `predict` runs on Kaggle: `kaggle/flatbug/` runs it on a T4 GPU and writes the
+predictions to its output. Push it with `KAGGLE_USERNAME` in `kernel-metadata.json` replaced
+by your user name, fetch the output into `runs/flatbug/val/` (`predictions/`) and score it
+there.
 
 `copies` lists the benchmark images that are also among a model's training images (the
 same photo, resized or recompressed), and `score --exclude` leaves them out. Everything goes

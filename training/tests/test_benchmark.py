@@ -58,18 +58,12 @@ def test_match_pairs_mutual_best_above_the_threshold() -> None:
     assert benchmark.match(np.zeros((0, 2))) == {}
 
 
-def test_greedy_prefers_references_that_count() -> None:
-    ious = np.array([[0.9, 0.6], [0.7, 0.0], [0.1, 0.1]])
-    ignored = np.array([True, False])
-    assert benchmark.greedy(ious, 0.5, ignored) == [1, 0, -1]
-
-
 def test_tally_of_a_perfect_model() -> None:
     truth = [_square(0, 0, 40), _square(100, 100, 50)]
     t = benchmark.Tally()
     t.add([_square(0, 0, 40, 0.9), _square(100, 100, 50, 0.8)], truth, 0.5)
     m = t.metrics()
-    assert (m["F1"], m["mask AP50-95"], m["box AP50"]) == (1.0, 1.0, 1.0)
+    assert (m["F1"], m["precision"], m["recall"]) == (1.0, 1.0, 1.0)
 
 
 def test_tally_counts_misses_and_false_positives_at_the_threshold() -> None:
@@ -78,8 +72,7 @@ def test_tally_counts_misses_and_false_positives_at_the_threshold() -> None:
     t = benchmark.Tally()
     t.add(found, truth, 0.5)
     assert (t.tp, t.fp, t.fn) == (1, 1, 1)
-    # Over all scores, the false positive ranks between the two hits.
-    assert t.average_precision("mask", 0) == pytest.approx((51 * 1.0 + 50 * 2 / 3) / 101)
+    assert t.metrics()["F1"] == 0.5
 
 
 def test_tally_leaves_small_objects_out() -> None:
@@ -87,8 +80,7 @@ def test_tally_leaves_small_objects_out() -> None:
     found = [_square(100, 100, 20, 0.9), _square(200, 200, 10, 0.9), _square(0, 0, 40, 0.8)]
     t = benchmark.Tally()
     t.add(found, truth, 0.5)
-    assert (t.tp, t.fp, t.fn, t.truth) == (1, 0, 0, 1)
-    assert t.metrics()["mask AP50-95"] == 1.0
+    assert (t.tp, t.fp, t.fn) == (1, 0, 0)
 
 
 def test_fetch_checks_the_annotations(tmp_path: Path) -> None:
@@ -142,26 +134,20 @@ def test_score_writes_the_report(tmp_path: Path, capsys: pytest.CaptureFixture[s
         _coco({"src-a_1.jpg": [(0, 0, 40)], "src-b_2.jpg": [(10, 10, 60)], "src-b_3.jpg": []})
     )
     hit = masks.to_json(_square(0, 0, 40, 0.9))
+    weak = masks.to_json(_square(10, 10, 60, 0.3))  # found, but below the threshold
     _run(
         tmp_path / "predictions" / "bugcrop-nano.jsonl",
         "bugcrop nano",
         0.5,
-        {"src-a_1.jpg": [hit], "src-b_2.jpg": [], "src-b_3.jpg": []},
-    )
-    polygon = {"score": 0.7, "polygons": _polygon(10, 10, 60)}
-    _run(
-        tmp_path / "predictions" / "flatbug-N.jsonl",
-        "flatbug N",
-        0.2,
-        {"src-a_1.jpg": [], "src-b_2.jpg": [polygon], "src-b_3.jpg": []},
+        {"src-a_1.jpg": [hit], "src-b_2.jpg": [weak], "src-b_3.jpg": []},
     )
     copies = tmp_path / "copies.json"
     copies.write_text(json.dumps([["src-b_3.jpg", "t1"]]))
     cli.main(["flatbug", "score", "--work", str(tmp_path), "--exclude", str(copies)])
     text = capsys.readouterr().out
     assert "1 images that are also in bugcrop's training data are left out." in text
-    assert "| src-a | 100.0 | 0.0 |" in text  # F1 per source
-    assert "| src-b | 0.0 | 100.0 |" in text
+    assert "| src-a | 100.0 |" in text  # F1 per source
+    assert "| src-b | 0.0 |" in text
     metrics = json.loads((tmp_path / "metrics.json").read_text())
     assert metrics["bugcrop nano"]["all"]["recall"] == 0.5
-    assert metrics["flatbug N"]["mean"]["F1"] == 0.5
+    assert metrics["bugcrop nano"]["mean"]["F1"] == 0.5

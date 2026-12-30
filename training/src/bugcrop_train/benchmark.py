@@ -1,31 +1,25 @@
-"""bugcrop against flatbug, on flatbug's own validation images and annotations.
+"""How well bugcrop finds organisms, on flatbug's validation images and annotations.
 
 flatbug (Svenning et al. 2026, *Methods in Ecology and Evolution*,
-doi:10.1111/2041-210x.70249) finds and outlines arthropods with YOLOv8 models of four
-sizes. Its authors annotated 23 public datasets by hand (CC BY 4.0,
+doi:10.1111/2041-210x.70249) annotated 23 public datasets by hand (CC BY 4.0,
 doi:10.5281/zenodo.14761447) and set aside a fixed validation split, 978 images chosen by
-the MD5 of each file, that their published models never trained on. Those images and
-annotations are the benchmark here: masks drawn by people, from sources bugcrop never
-trained on, scored the way the flatbug paper scores its own models.
+the MD5 of each file: sticky cards, light traps, scanners, field and lab photos. Those
+images and annotations measure here whether bugcrop *finds* each organism, above all in
+the trap images where it is weakest. The split never goes into bugcrop's training.
 
-Scoring follows the paper's published statistics (``flatbug_recompute_statistics.R`` in
-its repository):
+Their outlines are drawn loosely, filling the gaps between legs, while bugcrop's masks
+are tight, so how closely the outlines agree says nothing useful and is not measured.
+Detections and annotations are paired the flatbug way, loosely: by mutual best mask IoU
+above 0.2 (flatbug's ``match_geoms``). F1, precision and recall are taken at the
+library's default threshold; afterwards every pair, miss and false positive whose object
+is under 32 px (square root of its area: the annotation's, or the detection's for a false
+positive) is left out, as the flatbug paper does.
 
-* **F1, precision and recall** at each model's own default threshold (bugcrop 0.5,
-  flatbug 0.2). Predictions and annotations are paired by mutual best mask IoU above 0.2
-  (flatbug's ``match_geoms``); afterwards every pair, miss and false positive whose object
-  is under 32 px (square root of its area: the annotation's, or the prediction's for a
-  false positive) is left out.
-* **AP50 and AP50-95** of masks and of boxes, COCO style, over every prediction a model
-  gives. Annotations under 32 px are ignored: a prediction matching one counts neither
-  way, and an unmatched prediction under 32 px is dropped.
+Numbers are given per source dataset, since each is a different setting, and over all of
+them: pooled over every object, and as the plain mean of the sources, so that the densest
+cards do not decide alone.
 
-Numbers are given per source dataset, since each is a different setting (sticky cards,
-light traps, scanners, field photos...), and over all of them: pooled over every object,
-and as the plain mean of the sources, so that the densest cards do not decide alone.
-
-The steps are ``fetch`` (images and annotations), ``predict`` (bugcrop; flatbug runs from
-``training/scripts/flatbug_predict.py`` in its own environment), ``copies`` (images of
+The steps are ``fetch`` (images and annotations), ``predict``, ``copies`` (images of
 bugcrop's training data that are also in the benchmark) and ``score``.
 """
 
@@ -62,10 +56,7 @@ MAX_BYTES = 200 * 2**20
 
 MIN_SIDE = 32.0  # px, square root of the area
 MATCH_IOU = 0.2  # flatbug's matching threshold (strictly above)
-IOUS = np.linspace(0.5, 0.95, 10)
-RECALL_POINTS = np.linspace(0, 1, 101)
-BUGCROP_THRESHOLD = 0.5  # the library's default in Candidates.filter
-BUGCROP_FLOOR = 0.1  # every candidate the library gives
+THRESHOLD = 0.5  # the library's default in Candidates.filter
 
 
 def source_of(file_name: str) -> str:
@@ -149,30 +140,22 @@ def fetch(work: Path, download: Callable[[str], bytes] | None = None, workers: i
 @dataclass
 class Run:
     name: str
-    threshold: float  # the model's default: where F1 is measured
+    threshold: float  # detections below it do not count
     device: str
     seconds: dict[str, float] = field(default_factory=dict[str, float])
     found: dict[str, list[Instance]] = field(default_factory=dict[str, list[Instance]])
 
 
-def _instance(data: dict[str, Any], width: int, height: int) -> Instance | None:
-    if "runs" in data:
-        return masks.from_json(data)
-    return masks.from_polygons(data["polygons"], width, height, float(data["score"]))
-
-
 def read_run(path: Path, references: Sequence[Reference]) -> Run:
-    sizes = {r.file: (r.width, r.height) for r in references}
+    files = {r.file for r in references}
     with path.open() as lines:
         header = json.loads(next(lines))
         run = Run(header["model"], float(header["threshold"]), header["device"])
         for line in lines:
             row = json.loads(line)
-            if row["file"] not in sizes:  # an image left out of the benchmark
+            if row["file"] not in files:  # an image left out of the benchmark
                 continue
-            width, height = sizes[row["file"]]
-            found = (_instance(i, width, height) for i in row["instances"])
-            run.found[row["file"]] = [i for i in found if i is not None]
+            run.found[row["file"]] = [masks.from_json(i) for i in row["instances"]]
             run.seconds[row["file"]] = float(row["seconds"])
     return run
 
@@ -184,9 +167,8 @@ def _box(b: bugcrop.BBox) -> masks.Box:
 def predict(work: Path, model_name: str, device: str = "auto") -> Path:
     """Run a bugcrop model on every image, as the library does by default; resumable.
 
-    Every candidate the library gives is kept (scores down to 0.1) for the AP; F1 is taken
-    at the library's default threshold. The time is the whole pipeline (reading, finding,
-    refining) on this machine.
+    The organisms kept are those of ``Candidates.filter`` at its default threshold, and the
+    time is the whole pipeline (reading, finding, refining) on this machine.
 
     Some benchmark images are scans of over 100 megapixels, which Pillow refuses by default
     as a guard against decompression bombs; the benchmark's images are trusted, so the
@@ -203,7 +185,7 @@ def predict(work: Path, model_name: str, device: str = "auto") -> Path:
         done = {json.loads(line)["file"] for line in out.read_text().splitlines()[1:]}
     else:
         out.parent.mkdir(parents=True, exist_ok=True)
-        header = {"model": f"bugcrop {model_name}", "threshold": BUGCROP_THRESHOLD}
+        header = {"model": f"bugcrop {model_name}", "threshold": THRESHOLD}
         device = "cpu" if model.device is bugcrop.Device.AUTO else model.device.value
         out.write_text(json.dumps({**header, "device": device}) + "\n")
     with out.open("a") as file:
@@ -212,7 +194,7 @@ def predict(work: Path, model_name: str, device: str = "auto") -> Path:
                 continue
             start = time.perf_counter()
             photo = model.detect(work / "images" / reference.file)
-            kept = photo.candidates.filter(BUGCROP_FLOOR)
+            kept = photo.candidates.filter(THRESHOLD)
             seconds = time.perf_counter() - start
             found = [masks.to_json(Instance(_box(o.bbox), o.mask, o.score)) for o in kept]
             row = {"file": reference.file, "seconds": round(seconds, 3), "instances": found}
@@ -296,31 +278,6 @@ def match(ious: NDArray[np.float64], threshold: float = MATCH_IOU) -> dict[int, 
     return matches
 
 
-def greedy(ious: NDArray[np.float64], threshold: float, ignored: NDArray[np.bool_]) -> list[int]:
-    """COCO matching over predictions sorted by score (rows): +1 hit, 0 ignored, -1 miss.
-
-    Each prediction takes the best free reference at ``threshold`` or above, preferring
-    references that are not ignored.
-    """
-    taken = np.zeros(ious.shape[1], dtype=bool)
-    outcome: list[int] = []
-    for i in range(ious.shape[0]):
-        best, best_iou, best_ignored = -1, threshold, True
-        for j in range(ious.shape[1]):
-            if taken[j] or ious[i, j] < threshold:
-                continue
-            if (best_ignored and not ignored[j]) or (
-                ignored[j] == best_ignored and ious[i, j] >= best_iou
-            ):
-                best, best_iou, best_ignored = j, float(ious[i, j]), bool(ignored[j])
-        if best < 0:
-            outcome.append(-1)
-        else:
-            taken[best] = True
-            outcome.append(0 if best_ignored else 1)
-    return outcome
-
-
 @dataclass
 class Tally:
     """One model's results over the images of one source (or of all)."""
@@ -330,30 +287,11 @@ class Tally:
     tp: int = 0
     fp: int = 0
     fn: int = 0
-    truth: int = 0  # references at or above the minimum size, for the AP
-    # (score, outcome) per prediction, per IoU threshold, for masks and for boxes
-    ranked: dict[str, list[list[tuple[float, int]]]] = field(
-        default_factory=lambda: {"mask": [[] for _ in IOUS], "box": [[] for _ in IOUS]}
-    )
 
     def add(self, found: list[Instance], truth: Sequence[Instance], threshold: float) -> None:
         self.images += 1
-        big = np.array([t.side >= MIN_SIDE for t in truth], dtype=bool)
-        self.truth += int(big.sum())
-        order = sorted(range(len(found)), key=lambda i: -found[i].score)
-        ranked = [found[i] for i in order]
-        mask_ious = masks.iou_matrix(ranked, truth)
-        box_ious = masks.iou_matrix(ranked, truth, boxes=True)
-        for kind, ious in (("mask", mask_ious), ("box", box_ious)):
-            for k, cut in enumerate(IOUS):
-                outcome = greedy(ious, float(cut), ~big)
-                self.ranked[kind][k] += [
-                    (p.score, o)
-                    for p, o in zip(ranked, outcome, strict=True)
-                    if o != 0 and (o == 1 or p.side >= MIN_SIDE)
-                ]
-        confident = [i for i, p in enumerate(ranked) if p.score >= threshold]
-        pairs = match(mask_ious[confident].T, MATCH_IOU)
+        confident = [p for p in found if p.score >= threshold]
+        pairs = match(masks.iou_matrix(confident, truth).T, MATCH_IOU)
         paired = set(pairs.values())
         for j, t in enumerate(truth):
             if t.side >= MIN_SIDE:
@@ -361,9 +299,7 @@ class Tally:
                     self.tp += 1
                 else:
                     self.fn += 1
-        self.fp += sum(
-            1 for c, i in enumerate(confident) if c not in paired and ranked[i].side >= MIN_SIDE
-        )
+        self.fp += sum(1 for i, p in enumerate(confident) if i not in paired and p.side >= MIN_SIDE)
 
     def merge(self, other: Tally) -> None:
         self.images += other.images
@@ -371,37 +307,13 @@ class Tally:
         self.tp += other.tp
         self.fp += other.fp
         self.fn += other.fn
-        self.truth += other.truth
-        for kind, lists in other.ranked.items():
-            for k, items in enumerate(lists):
-                self.ranked[kind][k] += items
-
-    def average_precision(self, kind: str, k: int) -> float:
-        ranked = sorted(self.ranked[kind][k], key=lambda item: -item[0])
-        if self.truth == 0:
-            return float("nan")
-        if not ranked:
-            return 0.0
-        hits = np.array([o == 1 for _, o in ranked], dtype=np.float64)
-        tp, fp = np.cumsum(hits), np.cumsum(1 - hits)
-        recall = tp / self.truth
-        precision = tp / np.maximum(tp + fp, 1)
-        envelope = np.maximum.accumulate(precision[::-1])[::-1]
-        index = np.searchsorted(recall, RECALL_POINTS, side="left")
-        sampled = np.where(index < envelope.size, envelope[np.minimum(index, envelope.size - 1)], 0)
-        return float(sampled.mean())
 
     def metrics(self) -> dict[str, float]:
         precision = self.tp / (self.tp + self.fp) if self.tp + self.fp else 1.0
         recall = self.tp / (self.tp + self.fn) if self.tp + self.fn else 1.0
         f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-        out = {"F1": f1, "precision": precision, "recall": recall}
-        for kind in ("mask", "box"):
-            aps = [self.average_precision(kind, k) for k in range(len(IOUS))]
-            out[f"{kind} AP50"] = aps[0]
-            out[f"{kind} AP50-95"] = float(np.mean(aps))
-        out["s/image"] = self.seconds / self.images if self.images else float("nan")
-        return out
+        seconds = self.seconds / self.images if self.images else float("nan")
+        return {"F1": f1, "precision": precision, "recall": recall, "s/image": seconds}
 
 
 def tally(run: Run, references: Sequence[Reference]) -> dict[str, Tally]:
@@ -433,14 +345,13 @@ def report(
     runs: Sequence[Run], tables: Sequence[dict[str, dict[str, float]]], excluded: int
 ) -> str:
     """Return a markdown report: the overview, then each metric per source."""
-    keys = ["F1", "precision", "recall", "mask AP50", "mask AP50-95", "box AP50", "box AP50-95"]
+    keys = ["F1", "precision", "recall"]
     lines = [
-        "# bugcrop against flatbug",
+        "# Finding organisms on flatbug's validation split",
         "",
-        "flatbug's validation split (978 images, 23 sources, masks drawn by people), scored "
-        "as the flatbug paper scores its models. F1, precision and recall at each model's "
-        "default threshold, objects paired at mask IoU > 0.2; AP of masks and boxes over every "
-        "prediction. Objects under 32 px (square root of the area) are left out. Numbers in %.",
+        "978 images from 23 sources, annotated by people. F1, precision and recall at the "
+        "model's threshold, organisms paired at mask IoU > 0.2. Objects under 32 px (square "
+        "root of the area) are left out. Numbers in %.",
         "",
     ]
     if excluded:
@@ -455,7 +366,7 @@ def report(
             seconds = table[row]["s/image"]
             lines.append(f"| {label} | {run.threshold} | {run.device} | {values} | {seconds:.2f} |")
     sources = [s for s in tables[0] if s not in ("all", "mean")]
-    for key in ("F1", "mask AP50-95", "box AP50-95", "precision", "recall"):
+    for key in keys:
         head = "| source | " + " | ".join(r.name for r in runs) + " |"
         lines += ["", f"## {key} per source", "", head]
         lines.append("|" + "---|" * (len(runs) + 1))
