@@ -108,6 +108,13 @@ def from_json(data: dict[str, object]) -> Instance:
     return Instance((x0, y0, x1, y1), decode(runs, y1 - y0, x1 - x0), float(data["score"]))  # type: ignore[arg-type]
 
 
+def from_coco_counts(box: Sequence[int], counts: Sequence[int], score: float = 1.0) -> Instance:
+    """Read a box-local mask stored as COCO uncompressed run lengths (column by column)."""
+    x0, y0, x1, y1 = (int(v) for v in box)
+    columns = decode(counts, x1 - x0, y1 - y0)
+    return Instance((x0, y0, x1, y1), columns.T.copy(), score)
+
+
 def box_iou(a: Box, b: Box) -> float:
     ix = min(a[2], b[2]) - max(a[0], b[0])
     iy = min(a[3], b[3]) - max(a[1], b[1])

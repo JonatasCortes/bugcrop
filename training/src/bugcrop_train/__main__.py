@@ -1,6 +1,7 @@
 """Command line of bugcrop-train.
 
-``bugcrop-train testset select|fetch`` and ``bugcrop-train flatbug fetch|predict|copies|score``.
+``bugcrop-train testset select|fetch``, ``bugcrop-train dev predict|score`` and
+``bugcrop-train flatbug fetch|predict|copies|score``.
 """
 
 from __future__ import annotations
@@ -9,11 +10,13 @@ import argparse
 import json
 from pathlib import Path
 
-from bugcrop_train import benchmark, images, testset
+from bugcrop_train import benchmark, devset, images, testset
 
 DATA = Path("training/data/test-v1")
 WORK = Path("runs/test-v1")
 BENCHMARK = Path("runs/flatbug/val")
+REFERENCE = Path("runs/pilot/pilot")
+DEV = Path("runs/dev")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -46,6 +49,19 @@ def main(argv: list[str] | None = None) -> None:
     fetch.add_argument("--out", type=Path, default=DATA)
     fetch.add_argument("--work", type=Path, default=WORK)
 
+    dev = commands.add_parser(
+        "dev", help="how well a model segments, on the development set"
+    ).add_subparsers(dest="step", required=True)
+    dev_predict = dev.add_parser("predict", help="run a model on every photo")
+    dev_predict.add_argument("--images", type=Path, default=REFERENCE / "images")
+    dev_predict.add_argument("--model", default="nano")
+    dev_predict.add_argument("--device", default="auto")
+    dev_predict.add_argument("--name", default="", help="the run's name in the report")
+    dev_score = dev.add_parser("score", help="score every predictions file")
+    dev_score.add_argument("--reference", type=Path, default=REFERENCE)
+    for step in (dev_predict, dev_score):
+        step.add_argument("--work", type=Path, default=DEV)
+
     flatbug = commands.add_parser(
         "flatbug", help="how well a model finds organisms on flatbug's validation split"
     ).add_subparsers(dest="step", required=True)
@@ -70,6 +86,11 @@ def main(argv: list[str] | None = None) -> None:
     work: Path = args.work
     if args.command == "flatbug":
         _flatbug(args, work)
+    elif args.command == "dev":
+        if args.step == "predict":
+            devset.predict(args.images, work, args.model, args.device, args.name)
+        else:
+            print(devset.score(args.reference, work))
     elif args.step == "select":
         earlier: set[str] = set()
         for path in args.earlier:
