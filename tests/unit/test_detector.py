@@ -12,6 +12,7 @@ from bugcrop._detector import (
     Detector,
     exclusive,
     mask_iou,
+    needs_tiles,
     suppress,
     tiles,
     touches_inner_edge,
@@ -118,6 +119,31 @@ def test_a_large_organism_is_not_searched_again(detector: Detector) -> None:
     first = detector.single(image, 0.5)[0]
     assert found[0].box == first.box
     assert np.array_equal(found[0].alpha, first.alpha)
+
+
+def test_a_photo_of_one_large_organism_is_not_tiled() -> None:
+    passes: list[int] = []
+
+    def counting(x: NDArray[np.float32]) -> list[NDArray[np.float32]]:
+        passes.append(1)
+        return blob_model(x)
+
+    counted = Detector(counting, replace(model_info("nano"), tile=200))
+    found = counted.candidates(scene((600, 600), (150, 200, 250)))
+    assert len(found) == 1
+    assert len(passes) == 1
+    passes.clear()
+    counted.candidates(scene((600, 600), (40, 40, 520)))
+    assert len(passes) > 1  # nearly the whole image: maybe several organisms seen as one
+
+
+def test_tiles_are_needed_unless_every_confident_organism_is_large() -> None:
+    large, small, huge = square(100, 100, 400), square(700, 600, 40), square(0, 0, 950)
+    assert needs_tiles([], 1000, 800)
+    assert not needs_tiles([large], 1000, 800)
+    assert needs_tiles([large, small], 1000, 800)
+    assert not needs_tiles([large, replace(small, score=0.3)], 1000, 800)
+    assert needs_tiles([huge], 1000, 800)
 
 
 def test_organisms_touching_the_edge_are_kept(detector: Detector) -> None:

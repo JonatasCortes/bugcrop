@@ -22,13 +22,13 @@ QUERIES, GRID = 4, 78
 
 
 def constant_model(path: Path) -> Path:
-    """Write a model whose one query is a square over the middle 40% of any input."""
+    """Write a model whose one query is a square over the middle 20% of any input."""
     dets = np.zeros((1, QUERIES, 4), np.float32)
-    dets[0, 0] = [0.5, 0.5, 0.4, 0.4]
+    dets[0, 0] = [0.5, 0.5, 0.2, 0.2]
     labels = np.full((1, QUERIES, 2), -9.0, np.float32)
     labels[0, 0, 0] = 3.0  # score 0.95
     masks = np.full((1, QUERIES, GRID, GRID), -9.0, np.float32)
-    masks[0, 0, 24:54, 24:54] = 9.0
+    masks[0, 0, 31:47, 31:47] = 9.0
     outputs: dict[str, NDArray[np.float32]] = {"dets": dets, "labels": labels, "masks": masks}
     nodes = [
         helper.make_node("Constant", [], [name], value=numpy_helper.from_array(array, name))

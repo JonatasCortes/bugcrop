@@ -15,7 +15,11 @@ on, and how well it does on different kinds of photos. None of it is needed to u
 3. **Tiles.** In a large photo (a side longer than 960 pixels), small organisms become
    only a few pixels wide once the photo is shrunk. The photo is therefore also cut into
    overlapping 640-pixel tiles, and each tile is searched at full resolution. This is what
-   makes drawers with hundreds of specimens work.
+   makes drawers with hundreds of specimens work. Tiles are skipped when the whole photo
+   shows only large organisms (each confident one at least 30% of the photo's longer
+   side), as in a photo of one specimen. They still run when an organism fills nearly the
+   whole photo (80% of its longer side or more), since several large organisms side by
+   side may then have been seen as one.
 4. **Refinement.** Each organism kept by `filter` is then searched again in a close-up window around it,
    where it fills more of the network's input, so legs, antennae and wing edges come out
    sharper. The new outline is used only if it agrees with the first one, and it may not
